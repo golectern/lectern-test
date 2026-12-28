@@ -9,7 +9,7 @@
   async function join(call, token) {
     const reg = await ready(), key = bytes(await call('studentPushKey', token)); let sub = await reg.pushManager.getSubscription();
     if (sub && !same(sub.options.applicationServerKey, key)) { await sub.unsubscribe(); sub = null; }
-    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+    if (!sub) sub = await Promise.race([reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key }), new Promise((_, no) => setTimeout(() => no(new Error('slow')), 75000))]);
     await call('studentPushOn', token, sub.toJSON()); put('lx_push', 'on');
   }
   window.LecternPush = {

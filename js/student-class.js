@@ -65,16 +65,18 @@
   }
   // ---------- notifications, and the live class that is open now ----------
   const P = window.LecternPush, WHAT = 'You get a notification about new messages, assignments, quizzes and results. Private messages are not shown in it.';
+  let busy = false;                                    // turning on can take a minute; a refresh must not reset the button
   function bell() {
+    if (busy) return;
     const s = P.state(), first = s === 'off' && !get('lx_push_no') && !sec;
     $('cwBell').innerHTML = '<h2>Notifications</h2><div class="card"><p>' + (s === 'blocked' ? 'Notifications are blocked on this phone. Allow them for Lectern in the settings of your phone, then open Lectern again.' : WHAT) + '</p>' + (s === 'blocked' ? '' : '<button type="button" class="btn' + (s === 'on' ? ' ghost' : '') + '" data-bell="' + (s === 'on' ? 'off' : 'on') + '">' + (s === 'on' ? 'Turn off' : 'Turn on') + '</button>') + '<div class="err" role="alert"></div></div>';
     const a = $('cwAsk'); if (a) a.remove();
     if (first && K) $('cwAll').insertAdjacentHTML('beforebegin', '<div class="card stu-ask" id="cwAsk"><h3>Turn on notifications?</h3><p class="muted">' + WHAT + '</p><div class="row"><button type="button" class="btn sm" data-bell="on">Turn on</button><button type="button" class="btn ghost sm" data-bell="no">Not now</button></div><div class="err" role="alert"></div></div>');
     document.querySelectorAll('[data-bell]').forEach((b) => { b.onclick = async () => {
       const v = b.dataset.bell, err = b.closest('.card').querySelector('.err'); if (v === 'no') { put('lx_push_no', '1'); return bell(); }
-      const was = b.textContent; b.disabled = true; b.textContent = 'Loading…'; err.textContent = ''; const slow = setTimeout(() => { if (b.isConnected) err.textContent = 'This can take a minute. Keep Lectern open.'; }, 6000);
-      try { if (v === 'on') { if (await P.on(H.call, H.token)) H.toast('Notifications are on'); } else { await P.off(H.call, H.token()); put('lx_push_no', '1'); } drawMain(); bell(); }
-      catch (e) { b.disabled = false; b.textContent = was; if (!H.sessionError(e)) err.textContent = e.message || e; } finally { clearTimeout(slow); }
+      const was = b.textContent; busy = true; b.disabled = true; b.textContent = 'Loading…'; err.textContent = ''; const slow = setTimeout(() => { if (b.isConnected) err.textContent = 'This can take a minute. Keep Lectern open.'; }, 6000);
+      try { if (v === 'on') { if (await P.on(H.call, H.token)) H.toast('Notifications are on'); } else { await P.off(H.call, H.token()); put('lx_push_no', '1'); } busy = false; if (K) { drawMain(); bell(); } }
+      catch (e) { busy = false; b.disabled = false; b.textContent = was; if (!H.sessionError(e)) err.textContent = e.message || e; } finally { clearTimeout(slow); }
     }; });
   }
   function liveCard() {
@@ -192,6 +194,6 @@
     init(host) { H = host; if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('message', (e) => { if (e.data && e.data.lectern === 'new' && H.token() && !$('v-home').classList.contains('hidden') && $('overlay').classList.contains('hidden')) H.reload(); }); document.querySelectorAll('[data-view]').forEach((b) => { b.onclick = () => { view = b.dataset.view; put('lectern-stu-view', view); drawMain(); }; }); $('cwBack').onclick = () => { sec = ''; draw(); scrollTo(0, 0); }; },
     redraw() { drawMain(); place(); },
     async home() { failed = false; P.keep(H.call, H.token(), H.sid()).then((now) => { if (now && K) { drawMain(); bell(); } }); try { await refresh(); } catch (e) { if (!H.sessionError(e) && !K) { failed = true; drawMain(); } } clearTimeout(timer); timer = setTimeout(look, 40000); },
-    clear() { K = null; if ($('cwAsk')) $('cwAsk').remove(); sec = ''; place(); code = ''; clearTimeout(timer); ['cwLive', 'cwBell', 'cwIn', 'cwAll', 'cwNews', 'cwPriv', 'cwTasks', 'cwAtt', 'v-note'].forEach((i) => { $(i).innerHTML = ''; }); try { if (navigator.clearAppBadge) navigator.clearAppBadge().catch(() => {}); } catch (e) { /* no badges here */ } },
+    clear() { K = null; busy = false; if ($('cwAsk')) $('cwAsk').remove(); sec = ''; place(); code = ''; clearTimeout(timer); ['cwLive', 'cwBell', 'cwIn', 'cwAll', 'cwNews', 'cwPriv', 'cwTasks', 'cwAtt', 'v-note'].forEach((i) => { $(i).innerHTML = ''; }); try { if (navigator.clearAppBadge) navigator.clearAppBadge().catch(() => {}); } catch (e) { /* no badges here */ } },
   };
 })();
