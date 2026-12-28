@@ -1,0 +1,122 @@
+/* Student page in English or Kurdish (Sorani). Only the app's own words change:
+   questions, answers, your messages, lessons and feedback always stay exactly as written. */
+(function () {
+  'use strict';
+  const KEY = 'lectern-stu-lang';
+  let lang = 'en'; try { if (localStorage.getItem(KEY) === 'ku') lang = 'ku'; } catch (e) { /* storage blocked */ }
+  const T = {
+    'Sign in with the student ID and code your teacher gave you.': 'بە ناسنامەی قوتابی و ئەو کۆدەی مامۆستا پێی داویت بچۆ ژوورەوە.',
+    'Student ID': 'ناسنامەی قوتابی', 'Code': 'کۆد', 'Sign in': 'چوونەژوورەوە', 'Refresh': 'نوێکردنەوە', 'Sign out': 'چوونەدەرەوە',
+    'Student ID or code is incorrect.': 'ناسنامە یان کۆدەکە هەڵەیە.', 'Enter your student ID and code.': 'ناسنامەی قوتابی و کۆدەکەت بنووسە.',
+    'Live class': 'وانەی ڕاستەوخۆ', 'Type the code on the screen, or scan the QR code with your camera.': 'کۆدی سەر شاشەکە بنووسە، یان بە کامێرا کۆدی QR سکان بکە.', 'Join': 'بەشداربە',
+    'Quizzes': 'کویزەکان', 'No quizzes are open for you right now.': 'ئێستا هیچ کویزێکی کراوەت نییە.', 'Start': 'دەستپێکردن', 'Continue': 'بەردەوامبە', 'View result': 'بینینی ئەنجام', 'Submitted · awaiting result': 'نێردراوە · چاوەڕێی ئەنجام',
+    'Before you start': 'پێش ئەوەی دەستپێبکەیت', 'Back': 'گەڕانەوە', 'I understand — start': 'تێگەیشتم، دەستپێدەکەم', 'I have studied the lesson — start': 'وانەکەم خوێندەوە، دەستپێدەکەم', 'Study first': 'سەرەتا بیخوێنەوە',
+    'Start code (your teacher shows it in class)': 'کۆدی دەستپێکردن (مامۆستا لە پۆلدا پیشانی دەدات)', 'Type the start code your teacher shows in class.': 'ئەو کۆدە بنووسە کە مامۆستا لە پۆلدا پیشانی دەدات.',
+    'Stay on this screen until you submit. Do not switch apps, open other tabs, or pull down notifications.': 'لەم شاشەیە بمێنەرەوە هەتا کویزەکە دەنێریت. ئەپی تر یان پەڕەی تر مەکەرەوە و ئاگادارکردنەوەکان دامەبەزێنە.',
+    'Leaving the exam screen is recorded and your teacher can see it.': 'دەرچوون لە شاشەی کویز تۆمار دەکرێت و مامۆستا دەیبینێت.',
+    'If you leave the screen even once, your quiz will be submitted automatically.': 'ئەگەر تەنانەت یەک جار لە شاشەکە دەربچیت، کویزەکەت خۆکارانە دەنێردرێت.',
+    'Type the start code your teacher shows in class below.': 'کۆدی دەستپێکردن کە مامۆستا پیشانی دەدات لە خوارەوە بنووسە.',
+    'The timer starts when you press Start. When it reaches zero, your answers are submitted.': 'کاتەکە لەگەڵ دەستپێکردن دەست پێدەکات. کاتێک دەگاتە سفر، وەڵامەکانت دەنێردرێن.',
+    'Your answers save automatically as you go.': 'وەڵامەکانت خۆکارانە پاشەکەوت دەکرێن.',
+    'Turn on Do Not Disturb now so notifications do not count as leaving.': 'ئێستا دۆخی «بێزارم مەکە» (Do Not Disturb) چالاک بکە، تا ئاگادارکردنەوەکان وەک دەرچوون هەژمار نەکرێن.',
+    'Study the lesson above first. It closes when you press Start and comes back with your result.': 'سەرەتا وانەکەی سەرەوە بخوێنەوە. کاتێک دەستپێدەکەیت دادەخرێت و لەگەڵ ئەنجامەکەت دەگەڕێتەوە.',
+    'Questions': 'پرسیارەکان', 'Submit quiz': 'ناردنی کویز', '‹ Previous': '‹ پێشوو', 'Next ›': 'دواتر ›', 'Review & submit': 'پێداچوونەوە و ناردن', 'No limit': 'بێ سنووری کات',
+    'Saving…': 'پاشەکەوت دەکرێت…', 'All answers saved': 'هەموو وەڵامەکان پاشەکەوت کران', 'Saved on this phone · will send when the connection is back': 'لەم مۆبایلەدا پاشەکەوتە · کە ئینتەرنێت گەڕایەوە دەنێردرێت',
+    'Submitted': 'نێردرا', 'Back to my quizzes': 'گەڕانەوە بۆ کویزەکانم', 'Time is up': 'کات تەواو بوو', 'Quiz closed': 'کویزەکە داخرا',
+    'Your answers were submitted. Your teacher will release the results after checking them.': 'وەڵامەکانت نێردران. مامۆستا دوای پشکنین ئەنجامەکان بڵاودەکاتەوە.', 'Your answers were submitted automatically when the timer ended.': 'کاتێک کات تەواو بوو، وەڵامەکانت خۆکارانە نێردران.',
+    'Your answers': 'وەڵامەکانت', 'Your answer:': 'وەڵامەکەت:', 'Correct answer:': 'وەڵامی ڕاست:', 'Teacher feedback': 'تێبینی مامۆستا', 'no answer': 'بێ وەڵام', '‹ Back': '‹ گەڕانەوە',
+    'Add Lectern to your home screen': 'Lectern بخەرە سەر شاشەی سەرەکی', 'Open it like any other app. There is nothing to download from a store.': 'وەک هەر ئەپێکی تر بیکەرەوە. پێویست بە داگرتن لە ستۆر ناکات.', 'Add to Home Screen': 'زیادکردن بۆ شاشەی سەرەکی', 'I have added it': 'زیادم کرد',
+    'Submit your quiz?': 'کویزەکەت دەنێریت؟', 'You cannot change your answers after submitting.': 'دوای ناردن ناتوانیت وەڵامەکانت بگۆڕیت.', 'Keep working': 'بەردەوامبوون', 'Submit': 'ناردن',
+    'Submitting your answers…': 'وەڵامەکانت دەنێردرێن…', 'Waiting for the connection to send your answers… Keep this page open.': 'چاوەڕێی ئینتەرنێت دەکات بۆ ناردنی وەڵامەکانت… ئەم پەڕەیە دامەخە.',
+    'You left the exam screen': 'لە شاشەی کویز دەرچوویت', 'This has been recorded and your teacher can see it.': 'ئەمە تۆمار کرا و مامۆستا دەیبینێت.', 'Return to exam': 'گەڕانەوە بۆ کویز',
+    'This was your last warning. If you leave again, your quiz will be submitted automatically.': 'ئەمە دوایین هۆشداریت بوو. ئەگەر جارێکی تر دەربچیت، کویزەکەت خۆکارانە دەنێردرێت.',
+    'The connection is busy or lost. Please try again.': 'پەیوەندییەکە قەرەباڵغە یان پچڕاوە. تکایە دووبارە هەوڵبدەرەوە.',
+  };
+  Object.assign(T, {
+    'Keep me signed in on this phone': 'لەم مۆبایلەدا بە چاککراوەیی بمهێڵەرەوە',
+    'Attendance is open': 'تۆمارکردنی ئامادەبوون کراوەیە',
+    'Type the code on the class screen': 'کۆدی سەر شاشەی پۆل بنووسە',
+    'I am here': 'من لێرەم',
+    'You are checked in': 'ئامادەبوونت تۆمار کرا',
+    'Messages': 'پەیامەکان',
+    'Announcement': 'ڕاگەیاندن',
+    'Private message': 'پەیامی تایبەت',
+    'New private message': 'پەیامی تایبەتی نوێ',
+    'New message': 'پەیامێکی نوێ',
+    'Only for you': 'تەنها بۆ تۆ',
+    'Tap to read': 'بۆ خوێندنەوە کرتە بکە',
+    'Assignments': 'ئەرکەکان',
+    'To do': 'ماوە بینێریت',
+    'Sent': 'نێردرا',
+    'Late': 'دواکەوتوو',
+    'Closed': 'داخراوە',
+    'Returned': 'گەڕێنراوەتەوە',
+    'My attendance': 'ئامادەبوونم',
+    'Present': 'ئامادە',
+    'Absent': 'ئامادە نەبوو',
+    'Excused': 'بە مۆڵەت',
+    'This message disappears when you close it.': 'ئەم پەیامە نامێنێت کاتێک دایدەخەیت.',
+    'This message disappears after one day.': 'ئەم پەیامە دوای یەک ڕۆژ نامێنێت.',
+    'Close': 'داخستن',
+    'Your result': 'ئەنجامەکەت',
+    'Your work': 'کارەکەت',
+    'Write your answer here': 'وەڵامەکەت لێرە بنووسە',
+    'Or add a link': 'یان بەستەرێک زیاد بکە',
+    'Add a file or photo': 'فایلێک یان وێنەیەک زیاد بکە',
+    'Send to my teacher': 'بینێرە بۆ مامۆستاکەم',
+    'Send again': 'دووبارە بینێرەوە',
+    'Your new version replaces the old one.': 'وەشانی نوێت جێگەی وەشانی کۆن دەگرێتەوە.',
+    'The time is over. Your work will be marked as late.': 'کاتەکە تەواو بوو. کارەکەت وەک دواکەوتوو تۆمار دەکرێت.',
+    'The time for this assignment is over.': 'کاتی ئەم ئەرکە تەواو بوو.',
+    'You did not send this assignment.': 'تۆ ئەم ئەرکەت نەنارد.',
+    'Uploading…': 'باردەکرێت…',
+    'Your work was sent': 'کارەکەت نێردرا',
+    'This code is not correct or has changed. Type the code on the screen now.': 'ئەم کۆدە ڕاست نییە یان گۆڕاوە. ئەو کۆدە بنووسە کە ئێستا لەسەر شاشەکەیە.',
+    'Check-in is closed.': 'تۆمارکردنی ئامادەبوون داخراوە.',
+    'Write something, add a link or add a file first.': 'سەرەتا شتێک بنووسە، یان بەستەرێک یان فایلێک زیاد بکە.',
+    'This file is larger than 10 MB.': 'ئەم فایلە لە ١٠ مێگابایت گەورەترە.',
+    'You can add up to 5 files.': 'دەتوانیت تا ٥ فایل زیاد بکەیت.',
+    'This message is no longer available.': 'ئەم پەیامە چیتر بەردەست نییە.',
+  });
+  const R = [
+    [/^(\d+) questions? · (\d+) min(utes)?$/, (m) => m[1] + ' پرسیار · ' + m[2] + ' خولەک'], [/^(\d+) questions?( · no time limit)?$/, (m) => m[1] + ' پرسیار' + (m[2] ? ' · بێ سنووری کات' : '')],
+    [/^Question (\d+) of (\d+)$/, (m) => 'پرسیاری ' + m[1] + ' لە ' + m[2]], [/^([\d.]+) points?$/, (m) => m[1] + ' نمرە'], [/^Warnings: (\d+)\/(\d+)$/, (m) => 'هۆشداری: ' + m[1] + '/' + m[2]], [/^(\d+) words?$/, (m) => m[1] + ' وشە'],
+    [/^You will get (\d+) warnings?\. After that, your quiz is submitted automatically\.$/, (m) => m[1] + ' هۆشداریت دەدرێتێ. دوای ئەوە کویزەکەت خۆکارانە دەنێردرێت.'],
+  ];
+  R.push([/^You answered (\d+) of (\d+) questions?\.(?: (\d+) unanswered\.)?$/, (m) => 'وەڵامی ' + m[1] + ' لە ' + m[2] + ' پرسیارت داوەتەوە.' + (m[3] ? ' ' + m[3] + ' پرسیار بێ وەڵامە.' : '')]);
+  R.push([/^(\d+) warnings? left\. After that, your quiz will be submitted automatically\.$/, (m) => m[1] + ' هۆشداریت ماوە. دوای ئەوە کویزەکەت خۆکارانە دەنێردرێت.']);
+  R.push([/^Send before (.+)$/, (m) => 'پێش ' + m[1] + ' بینێرە'], [/^Sent (.+)$/, (m) => 'نێردرا: ' + m[1]], [/^Absent ([\d.]+%) of (\d+) classes$/, (m) => 'لە ' + m[2] + ' وانە، ' + m[1] + ' ئامادە نەبوو']);
+  const OWN = '.own,#exTitle,#exQ,#exA,#wm,#introTitle,#introNote,#introLesson,#resTitle,#resScore,#myMarks,.quiz-card .title,.quiz-card .course,#who,.item .q,.item .line b,.expl,.tcomment,#stuBar';
+  const say = (s) => { const k = s.replace(/\s+/g, ' ').trim(); if (T[k]) return T[k]; for (const [r, f] of R) { const m = r.exec(k); if (m) return f(m); } return null; };
+  function put(el) {   // whole short pieces: a button, a label, a rule
+    if (lang !== 'ku' || el.closest(OWN) || el.dataset.en !== undefined && el.dataset.ku === el.textContent) return;
+    const v = say(el.textContent); if (!v) return;
+    el.dataset.en = el.innerHTML; el.textContent = v; el.dataset.ku = v;
+  }
+  const PICK = 'button,label,h1,h2,h3,p,li,b,span,div';
+  const leaf = (el) => el.matches(PICK) && (el.tagName === 'LI' || (el.tagName === 'P' && el.closest('#modal') && !el.querySelector('input,button')) || !el.querySelector('input,button,div,p,h1,h2,h3,span,svg,img'));
+  function all(root) { if (root.nodeType === 3) root = root.parentElement; if (!root || root.nodeType !== 1) return; if (leaf(root)) put(root); root.querySelectorAll(PICK).forEach((e) => { if (leaf(e)) put(e); }); }
+  function apply() {
+    document.documentElement.lang = lang === 'ku' ? 'ckb' : 'en'; document.documentElement.dir = lang === 'ku' ? 'rtl' : 'ltr';
+    if (lang === 'ku') all(document.body);
+    else document.querySelectorAll('[data-en]').forEach((e) => { if (e.textContent === e.dataset.ku) e.innerHTML = e.dataset.en; delete e.dataset.en; delete e.dataset.ku; });
+    const b = document.querySelector('[data-stu-lang-btn]'); if (b) b.textContent = lang === 'ku' ? 'English' : 'کوردی';
+  }
+  let allowed = false; try { allowed = localStorage.getItem('lectern-ku-ok') === '1'; } catch (e) { /* storage blocked */ }
+  if (!allowed) lang = 'en';
+  function allow(on) {
+    allowed = on; try { localStorage.setItem('lectern-ku-ok', on ? '1' : '0'); } catch (e) { /* storage blocked */ }
+    const b = document.querySelector('[data-stu-lang-btn]'); if (b) b.hidden = !on;
+    if (!on && lang === 'ku') { lang = 'en'; apply(); }
+  }
+  document.addEventListener('DOMContentLoaded', () => {
+    const bar = document.createElement('div'); bar.id = 'stuBar';
+    bar.innerHTML = '<button type="button" class="btn ghost sm" data-stu-lang-btn></button><button type="button" class="btn ghost sm" data-theme-toggle><span data-theme-label>' + (window.LecternTheme && window.LecternTheme.get() === 'light' ? 'Dark mode' : 'Light mode') + '</span></button>';
+    document.body.appendChild(bar);
+    bar.firstChild.onclick = () => { lang = lang === 'en' ? 'ku' : 'en'; try { localStorage.setItem(KEY, lang); } catch (e) { /* storage blocked */ } apply(); };
+    new MutationObserver((ms) => { if (lang === 'ku') ms.forEach((m) => (m.type === 'childList' ? (all(m.target)) : all(m.target))); }).observe(document.body, { childList: true, characterData: true, subtree: true });
+    apply(); allow(allowed);
+    // the teacher decides in Settings whether Kurdish is offered
+    if (window.LecternApi && (window.LecternApi.online || (window.LecternEngine && window.LecternEngine.ready()))) window.LecternApi.call('studentSettings').then((s) => allow(!!s.kurdish), () => {});
+  });
+})();

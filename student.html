@@ -1,0 +1,762 @@
+<!DOCTYPE html>
+<!-- Built from the Lectern Exams page; the exam rules are in engine/Code.js -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#09090b">
+<style>
+  :root {
+    --navy: #1e3a5f; --blue: #2f6fb0; --blue-soft: #e8f0fa; --slate: #475569; --muted: #64748b;
+    --line: #e2e8f0; --bg: #f4f6f9; --card: #ffffff; --ink: #1f2937;
+    --ok: #15803d; --ok-soft: #dcfce7; --bad: #b91c1c; --bad-soft: #fee2e2; --warn: #b45309; --warn-soft: #fef3c7;
+    --radius: 12px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body { font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background: var(--bg); color: var(--ink);
+         font-size: 15px; line-height: 1.5; -webkit-text-size-adjust: 100%; }
+  .hidden { display: none !important; }
+  .brand { display: flex; align-items: center; gap: 10px; color: var(--navy); font-weight: 700; font-size: 18px; letter-spacing: .2px; }
+  .brand .mark { width: 30px; height: 30px; border-radius: 8px; background: var(--navy); color: #fff; display: grid; place-items: center; font-size: 15px; }
+  .brand small { color: var(--muted); font-weight: 500; font-size: 13px; }
+  .topbar { background: #fff; border-bottom: 1px solid var(--line); padding: 12px 18px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 18px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; box-shadow: 0 1px 2px rgba(15,23,42,.04); }
+  .card + .card { margin-top: 14px; }
+  .narrow { max-width: 400px; margin: 8vh auto 0; }
+  h1 { font-size: 22px; margin: 0 0 6px; color: var(--navy); }
+  h2 { font-size: 18px; margin: 0 0 10px; color: var(--navy); }
+  p { margin: 0 0 10px; }
+  .muted { color: var(--muted); font-size: 13.5px; }
+  label.fld { display: block; font-size: 13px; font-weight: 600; color: var(--slate); margin: 12px 0 5px; }
+  input[type=text], input[type=password], input[type=number], input[type=email], select, textarea {
+    width: 100%; padding: 11px 12px; border: 1px solid #cbd5e1; border-radius: 9px; font: inherit; color: var(--ink); background: #fff; }
+  input:focus, select:focus, textarea:focus { outline: 2px solid var(--blue-soft); border-color: var(--blue); }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid transparent; border-radius: 9px;
+         padding: 10px 16px; font: inherit; font-weight: 600; cursor: pointer; background: var(--navy); color: #fff; transition: background .15s; }
+  .btn:hover { background: #17304f; }
+  .btn:disabled { opacity: .5; cursor: default; }
+  .btn.block { width: 100%; margin-top: 16px; padding: 12px; }
+  .btn.ghost { background: #fff; color: var(--navy); border-color: #cbd5e1; }
+  .btn.ghost:hover { background: var(--blue-soft); }
+  .btn.danger { background: var(--bad); }
+  .btn.ok { background: var(--ok); }
+  .btn.sm { padding: 6px 10px; font-size: 13px; border-radius: 7px; }
+  .err { color: var(--bad); font-size: 13.5px; margin-top: 10px; min-height: 18px; }
+  .qimg { display: block; max-width: 100%; max-height: 300px; margin: 8px auto 12px; border-radius: 10px; border: 1px solid var(--line); object-fit: contain; -webkit-user-drag: none; user-select: none; }
+  textarea.essay { width: 100%; min-height: 200px; font: inherit; font-size: 16px; line-height: 1.5; padding: 12px; border: 1px solid var(--line); border-radius: 10px; resize: vertical; }
+  .wc { text-align: right; font-size: 12px; color: var(--slate); margin-top: 4px; }
+  .item .line b { white-space: pre-wrap; }
+  .pill { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--line); color: var(--slate); white-space: nowrap; }
+  .pill.ok { background: var(--ok-soft); color: var(--ok); }
+  .pill.bad { background: var(--bad-soft); color: var(--bad); }
+  .pill.warn { background: var(--warn-soft); color: var(--warn); }
+  .pill.info { background: var(--blue-soft); color: var(--blue); }
+  .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .spacer { flex: 1; }
+  .overlay { position: fixed; inset: 0; background: rgba(15,23,42,.55); display: grid; place-items: center; z-index: 50; padding: 18px; }
+  .modal { background: #fff; border-radius: 14px; padding: 22px; width: 100%; max-width: 440px; box-shadow: 0 20px 50px rgba(0,0,0,.25); }
+  .modal.wide { max-width: 760px; max-height: 88vh; overflow: auto; }
+  .modal h2 { margin-bottom: 8px; }
+  .modal .actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 18px; flex-wrap: wrap; }
+  #toast { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); background: var(--navy); color: #fff; padding: 10px 16px;
+           border-radius: 9px; font-size: 14px; z-index: 60; opacity: 0; transition: opacity .2s; pointer-events: none; max-width: 90vw; }
+  #toast.show { opacity: 1; }
+  .spinner { width: 18px; height: 18px; border: 2px solid rgba(255,255,255,.4); border-top-color: #fff; border-radius: 50%; animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .item { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; margin-top: 10px; }
+  .item.ok { border-left: 4px solid var(--ok); }
+  .item.bad { border-left: 4px solid var(--bad); }
+  .item .q { font-weight: 600; margin-bottom: 6px; white-space: pre-wrap; }
+  .item .line { font-size: 14px; color: var(--slate); }
+  .item .expl { font-size: 13.5px; color: var(--muted); margin-top: 6px; font-style: italic; }
+</style>
+
+<style>
+  body.exam-on { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  body.exam-on input[type=text] { user-select: text; -webkit-user-select: text; }
+  .quiz-card { display: flex; align-items: center; gap: 12px; }
+  .quiz-card .info { flex: 1; min-width: 0; }
+  .quiz-card .title { font-weight: 700; color: var(--navy); }
+  .quiz-card .course { font-size: 11.5px; font-weight: 700; letter-spacing: .5px; text-transform: uppercase; color: var(--blue); }
+  .rules { padding-left: 20px; margin: 10px 0; }
+  .rules li { margin-bottom: 6px; }
+  .lesson { margin: 12px 0 4px; }
+  .lesson .lhead { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .lesson .lhead .pill { margin: 0; }
+  .lcard { border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin-bottom: 12px; background: #fff; }
+  .lcard h3 { margin: 0 0 8px; font-size: 17px; color: var(--navy, #1e3a5f); }
+  .lcard img { display: block; width: 100%; max-width: 640px; height: auto; margin: 4px auto 10px; border-radius: 8px; }
+  .lcard .lx { font-size: 15px; line-height: 1.5; }
+  .lcard .ln { font-size: 12px; color: var(--muted, #64748b); float: right; }
+  .examhead { position: sticky; top: 0; z-index: 10; background: var(--navy); color: #fff; padding: 10px 16px; display: flex; align-items: center; gap: 12px; }
+  .examhead .t { font-weight: 600; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .timer { font-variant-numeric: tabular-nums; font-weight: 700; background: rgba(255,255,255,.14); padding: 4px 10px; border-radius: 7px; }
+  .timer.low { background: var(--bad); }
+  .warns { font-size: 12.5px; background: rgba(255,255,255,.14); padding: 4px 9px; border-radius: 7px; white-space: nowrap; }
+  .warns.hit { background: var(--warn); }
+  .progress { height: 4px; background: var(--line); }
+  .progress > div { height: 100%; background: var(--blue); width: 0; transition: width .2s; }
+  .qnum { font-size: 13px; color: var(--muted); font-weight: 600; margin-bottom: 6px; display: flex; justify-content: space-between; }
+  .qtext { font-size: 17px; font-weight: 600; color: var(--ink); white-space: pre-wrap; margin-bottom: 14px; }
+  .opt { display: flex; align-items: flex-start; gap: 12px; border: 1.5px solid var(--line); border-radius: 10px; padding: 12px 14px; margin-bottom: 9px; cursor: pointer; background: #fff; }
+  .opt:hover { border-color: #cbd5e1; }
+  .mrow { border: 1.5px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-bottom: 9px; background: #fff; }
+  .mrow .ml { font-weight: 600; margin-bottom: 6px; }
+  .mrow select { width: 100%; font-size: 16px; padding: 9px 10px; border-radius: 8px; border: 1px solid var(--line); background: #fff; }
+  .mrow.set { border-color: var(--blue); background: var(--blue-soft); }
+  .oitem { display: flex; align-items: center; gap: 10px; border: 1.5px solid var(--line); border-radius: 10px; padding: 8px 10px; margin-bottom: 8px; background: #fff; }
+  .oitem .on { flex: none; width: 26px; height: 26px; border-radius: 50%; background: var(--blue-soft); color: var(--blue); font-weight: 700; display: grid; place-items: center; font-size: 13px; }
+  .oitem .ot { flex: 1; min-width: 0; }
+  .oitem button { flex: none; width: 40px; height: 40px; border-radius: 8px; border: 1px solid var(--line); background: #fff; font-size: 18px; color: var(--navy); }
+  .oitem button:disabled { opacity: .3; }
+  .ohint { font-size: 13px; color: var(--slate); margin: 0 0 8px; }
+  .codebox { margin-top: 14px; }
+  .codebox input { font-size: 22px; letter-spacing: 4px; text-transform: uppercase; text-align: center; max-width: 220px; }
+  .resub { color: var(--slate); font-size: 14px; margin-top: 2px; }
+  .opt.sel { border-color: var(--blue); background: var(--blue-soft); }
+  .opt .dot { flex: none; width: 20px; height: 20px; border-radius: 50%; border: 2px solid #cbd5e1; margin-top: 1px; }
+  .opt.sel .dot { border-color: var(--blue); background: radial-gradient(var(--blue) 45%, transparent 50%); }
+  .nav { display: flex; gap: 10px; margin-top: 16px; }
+  .nav .btn { flex: 1; }
+  .grid { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 14px; }
+  .grid button { width: 36px; height: 36px; border-radius: 8px; border: 1.5px solid var(--line); background: #fff; font: inherit; font-size: 13px; font-weight: 600; color: var(--slate); cursor: pointer; }
+  .grid button.done { background: var(--blue-soft); border-color: var(--blue); color: var(--blue); }
+  .grid button.cur { outline: 2px solid var(--navy); outline-offset: 1px; }
+  .savestate { font-size: 12.5px; color: var(--muted); text-align: right; margin-top: 8px; min-height: 18px; }
+  .watermark { position: fixed; inset: -50%; pointer-events: none; z-index: 5; opacity: .055; transform: rotate(-24deg);
+               font-size: 22px; font-weight: 700; color: var(--navy); line-height: 3.2; word-spacing: 40px; overflow: hidden; }
+  .bigscore { font-size: 44px; font-weight: 800; color: var(--navy); line-height: 1.1; }
+  .bigscore span { font-size: 22px; color: var(--muted); font-weight: 600; }
+  .item.part { border-left: 4px solid var(--warn); }
+  .item .mark { float: right; font-size: 13px; color: var(--muted); font-weight: 700; }
+  .tcomment { margin-top: 8px; background: var(--warn-soft); color: #78350f; border-radius: 8px; padding: 8px 10px; font-size: 14px; white-space: pre-wrap; }
+  .fb { background: var(--blue-soft); border-radius: 10px; padding: 12px 14px; white-space: pre-wrap; margin-top: 12px; }
+  .mcard { margin-bottom: 14px; }
+  .mcard .course { font-size: 11.5px; font-weight: 700; letter-spacing: .5px; text-transform: uppercase; color: var(--blue); }
+  .mcard .title { font-weight: 700; color: var(--navy); margin-bottom: 8px; }
+  .mtab { width: 100%; border-collapse: collapse; font-size: 15px; }
+  .mtab td { padding: 8px 2px; border-top: 1px solid var(--line); }
+  .mtab td.v { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; font-weight: 600; color: var(--ink); }
+  .mtab td.v span { color: var(--muted); font-weight: 500; }
+  .mtab tr.tot td { border-top: 2px solid var(--navy); font-weight: 800; color: var(--navy); font-size: 17px; padding-top: 10px; }
+  .mtab tr.tot td.v span { font-size: 14px; }
+</style>
+<link rel="stylesheet" href="css/shell.css">
+<link rel="stylesheet" href="css/glass.css">
+<link rel="stylesheet" href="css/class.css">
+<script src="js/glass.js"></script>
+<script src="js/student-lang.js"></script>
+<title>Lectern</title>
+<link rel="manifest" href="student.webmanifest">
+<link rel="icon" href="icons/lectern-l-48.png" type="image/png" sizes="48x48">
+<link rel="icon" href="icons/lectern-l.svg" type="image/svg+xml" sizes="any">
+<meta name="robots" content="noindex, nofollow">
+<link rel="apple-touch-icon" href="icons/lectern-l-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Lectern">
+</head>
+<body class="student-page">
+
+<!-- LOGIN -->
+<section id="v-login" class="wrap" role="main">
+  <div class="card narrow">
+    <div class="brand"><img src="icons/lectern-l.svg" width="36" height="36" alt=""><div role="heading" aria-level="1">Lectern</div></div>
+    <p class="muted" style="margin-top:10px">Sign in with the student ID and code your teacher gave you.</p>
+    <label class="fld" for="sid">Student ID</label>
+    <input id="sid" type="text" autocomplete="off" autocapitalize="characters">
+    <label class="fld" for="scode">Code</label>
+    <input id="scode" type="password" autocomplete="off" inputmode="numeric">
+    <label class="keepme"><input type="checkbox" id="keepMe" checked><span>Keep me signed in on this phone</span></label>
+    <button id="btnLogin" class="btn block">Sign in</button>
+    <div id="loginErr" class="err"></div>
+  </div>
+  <div class="narrow" style="margin-top:14px"><div class="card joincard"><h2>Live class</h2><p class="muted">Type the code on the screen, or scan the QR code with your camera.</p><form class="row jf"><input type="text" class="jc" aria-label="Class code" maxlength="8" autocomplete="off" autocapitalize="characters" style="flex:1;width:auto;min-width:120px" required><button class="btn">Join</button></form></div></div>
+</section>
+
+<!-- HOME -->
+<section id="v-home" class="hidden" role="main">
+  <div class="topbar">
+    <div class="brand"><img src="icons/lectern-l.svg" width="36" height="36" alt=""><div><span role="heading" aria-level="1">Lectern</span><br><small id="who" dir="auto"></small></div></div>
+    <div class="row"><button class="btn ghost sm" id="btnRefresh">Refresh</button><button class="btn ghost sm" id="btnLogout">Sign out</button></div>
+  </div>
+  <div class="wrap"><div class="install" id="inst" hidden></div><div class="stu-sec" id="cwIn"></div><div class="stu-sec" id="cwNews"></div><h2>Quizzes</h2><div id="quizList"></div><div class="stu-sec" id="cwTasks" style="margin-top:18px"></div><div style="margin-top:14px"><div class="card joincard"><h2>Live class</h2><p class="muted">Type the code on the screen, or scan the QR code with your camera.</p><form class="row jf"><input type="text" class="jc" aria-label="Class code" maxlength="8" autocomplete="off" autocapitalize="characters" style="flex:1;width:auto;min-width:120px" required><button class="btn">Join</button></form></div></div><div id="myMarks" style="margin-top:14px"></div><div class="stu-sec" id="cwAtt" style="margin-top:18px"></div></div>
+</section>
+
+<!-- ONE ASSIGNMENT -->
+<section id="v-task" class="hidden wrap" role="main"></section>
+
+<!-- RULES BEFORE START -->
+<section id="v-intro" class="hidden wrap" role="main">
+  <div class="card">
+    <h1 id="introTitle"></h1>
+    <p class="muted" id="introMeta"></p>
+    <div id="introNote" class="fb hidden" dir="auto" style="white-space:pre-wrap;margin:10px 0"></div>
+    <div id="introLesson"></div>
+    <h2 style="margin-top:14px">Before you start</h2>
+    <ul class="rules" id="introRules"></ul>
+    <div class="codebox hidden" id="codeBox"><label class="fld" for="startCode">Start code (your teacher shows it in class)</label>
+      <input type="text" id="startCode" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12"></div>
+    <div class="row" style="margin-top:16px">
+      <button class="btn ghost" id="btnIntroBack">Back</button>
+      <div class="spacer"></div>
+      <button class="btn" id="btnStart">I understand — start</button>
+    </div>
+    <div id="introErr" class="err"></div>
+  </div>
+</section>
+
+<!-- EXAM -->
+<section id="v-exam" class="hidden" role="main">
+  <div id="wm" class="watermark"></div>
+  <div class="examhead">
+    <div class="t" id="exTitle"></div>
+    <div class="warns" id="exWarns"></div>
+    <div class="timer" id="exTimer"></div>
+  </div>
+  <div class="progress"><div id="exProg"></div></div>
+  <div class="wrap" style="position:relative;z-index:6">
+    <div class="card">
+      <div class="qnum"><span id="exNum"></span><span id="exPts"></span></div>
+      <div class="qtext" id="exQ"></div>
+      <img class="qimg hidden" id="exImg" alt="Picture for this question">
+      <div id="exA"></div>
+      <div class="nav">
+        <button class="btn ghost" id="btnPrev">‹ Previous</button>
+        <button class="btn" id="btnNext">Next ›</button>
+      </div>
+      <div class="savestate" id="exSave"></div>
+    </div>
+    <div class="card">
+      <div class="row"><b style="color:var(--navy)">Questions</b><div class="spacer"></div><button class="btn ok sm" id="btnSubmit">Submit quiz</button></div>
+      <div class="grid" id="exGrid"></div>
+    </div>
+  </div>
+</section>
+
+<!-- DONE -->
+<section id="v-done" class="hidden wrap" role="main">
+  <div class="card narrow" style="text-align:center">
+    <div style="font-size:40px">✓</div>
+    <h1 id="doneTitle">Submitted</h1>
+    <p id="doneMsg" class="muted"></p>
+    <button class="btn block" id="btnDoneHome">Back to my quizzes</button>
+  </div>
+</section>
+
+<!-- RESULT -->
+<section id="v-result" class="hidden wrap" role="main">
+  <div class="card">
+    <div class="row"><button class="btn ghost sm" id="btnResBack">‹ Back</button></div>
+    <h1 style="margin-top:12px" id="resTitle"></h1>
+    <div class="bigscore" id="resScore"></div>
+    <div id="resFb"></div>
+    <div id="resItems"></div>
+  </div>
+</section>
+
+<!-- OVERLAY -->
+<div id="overlay" class="overlay hidden"><div class="modal" id="modal"></div></div>
+<div id="toast"></div>
+
+<script src="config.js"></script>
+<script>window.LecternStudent = true;</script>
+<script src="js/bridge.js"></script>
+<script src="js/install.js"></script>
+<script src="js/student-class.js"></script>
+<script>
+(function () {
+  var S = { token: null, name: '', id: '', home: null, sel: null, paper: null, answers: {}, idx: 0,
+            active: false, remaining: null, tick: null, saveT: null, saving: false, pendingSave: false,
+            away: false, backAt: 0, blurT: null, fsUsed: false };
+
+  // helpers
+  function $(id) { return document.getElementById(id); }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function call(fn) {
+    var args = Array.prototype.slice.call(arguments, 1);
+    return new Promise(function (res, rej) {
+      var r = google.script.run.withSuccessHandler(res).withFailureHandler(function (e) { rej(e && e.message ? e.message : String(e)); });
+      r[fn].apply(r, args);
+    });
+  }
+  function show(view) {
+    ['v-login', 'v-home', 'v-task', 'v-intro', 'v-exam', 'v-done', 'v-result'].forEach(function (v) { $(v).classList.toggle('hidden', v !== view); });
+    window.scrollTo(0, 0);
+  }
+  function toast(msg) { var t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(function () { t.classList.remove('show'); }, 2600); }
+  function busy(btn, on) { if (!btn) return; if (on) { btn._txt = btn.innerHTML; btn.disabled = true; btn.innerHTML = '<span class="spinner"></span>'; } else { btn.disabled = false; if (btn._txt) btn.innerHTML = btn._txt; } }
+  function modal(html) { $('modal').innerHTML = html; $('overlay').classList.remove('hidden'); }
+  function closeModal() { $('overlay').classList.add('hidden'); }
+  function store(k, v) { try { if (v == null) sessionStorage.removeItem(k); else sessionStorage.setItem(k, v); } catch (e) {} }
+  function load(k) { try { return sessionStorage.getItem(k); } catch (e) { return null; } }
+  // A copy of the answers on the phone itself, so nothing is lost if the connection drops or the page reloads
+  function keep(id, ans) { try { localStorage.setItem('lx_a_' + id, JSON.stringify({ t: Date.now(), a: ans })); } catch (e) {} }
+  function kept(id) { try { var v = JSON.parse(localStorage.getItem('lx_a_' + id) || 'null'); return v && Date.now() - v.t < 864e5 ? v.a : null; } catch (e) { return null; } }
+  function unkeep(id) { try { localStorage.removeItem('lx_a_' + id); } catch (e) {} }
+  function when(ms) {
+    var d = new Date(ms), t = new Date(), tm = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    if (d.toDateString() === t.toDateString()) return 'today ' + tm;
+    return d.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' }) + ', ' + tm;
+  }
+  function fmt(sec) { sec = Math.max(0, sec); var m = Math.floor(sec / 60), s = sec % 60; return m + ':' + (s < 10 ? '0' : '') + s; }
+  // "Keep me signed in": the same sign-in is used again, so a second tab never signs the first one out
+  function remember(on) { try { if (on) localStorage.setItem('lx_tok', JSON.stringify({ t: S.token, at: Date.now() })); else localStorage.removeItem('lx_tok'); } catch (e) {} }
+  function remembered() { try { return JSON.parse(localStorage.getItem('lx_tok')); } catch (e) { return null; } }
+  function signInAgain() {
+    var me = null; try { me = JSON.parse(localStorage.getItem('myhub:me')); } catch (e) {}
+    if (!remembered() || !me || !me.sid || !me.code) return false;
+    call('studentLogin', me.sid, me.code).then(function (r) { S.token = r.token; store('lx_t', r.token); remember(true); return loadHome(); }).catch(function (e) { if (!/busy or lost/.test(e)) remember(false); show('v-login'); $('loginErr').textContent = e; });
+    return true;
+  }
+  function sessionError(msg) {
+    msg = msg && msg.message ? msg.message : msg;
+    if (msg === 'SESSION_EXPIRED' && S.again) return true;
+    if (msg === 'SESSION_EXPIRED' && !S.active && S.token && signInAgain()) { S.again = true; S.token = null; store('lx_t', null); setTimeout(function () { S.again = false; }, 8000); return true; }
+    if (msg === 'SESSION_EXPIRED' || msg === 'SIGNED_IN_ELSEWHERE') {
+      stopExam();
+      S.token = null; store('lx_t', null);
+      show('v-login');
+      $('loginErr').textContent = msg === 'SIGNED_IN_ELSEWHERE'
+        ? 'You signed in on another device. Sign in again here to continue (your saved answers are kept).'
+        : 'Your session ended. Please sign in again (your saved answers are kept).';
+      return true;
+    }
+    return false;
+  }
+
+  // login / home
+  $('btnLogin').onclick = function () {
+    var b = this; $('loginErr').textContent = ''; busy(b, true);
+    call('studentLogin', $('sid').value, $('scode').value).then(function (r) {
+      S.token = r.token; S.name = r.name; S.id = r.id; store('lx_t', r.token); remember($('keepMe').checked);
+      try { localStorage.setItem('myhub:me', JSON.stringify({ name: r.name, emoji: '', sid: r.id, code: $('scode').value.trim() })); } catch (e) {}   // the live class then knows them too
+      $('scode').value = '';
+      return loadHome();
+    }).catch(function (e) { $('loginErr').textContent = e; }).then(function () { busy(b, false); });
+  };
+  $('scode').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('btnLogin').click(); });
+  $('btnLogout').onclick = function () { try { localStorage.removeItem('myhub:me'); } catch (e) {} remember(false); S.token = null; store('lx_t', null); $('myMarks').innerHTML = ''; window.LecternStudentClass.clear(); show('v-login'); };
+  $('btnRefresh').onclick = function () { loadHome(); };
+  $('btnDoneHome').onclick = function () { loadHome(); };
+  $('btnResBack').onclick = function () { show('v-home'); };
+  $('btnIntroBack').onclick = function () { show('v-home'); };
+
+  window.LecternStudentClass.init({ call: call, token: function () { return S.token; }, modal: modal, closeModal: closeModal, toast: toast, sessionError: sessionError, show: show });
+  function loadHome() {
+    return call('studentHome', S.token).then(function (h) {
+      S.home = h; S.name = h.name; S.id = h.id;
+      $('who').textContent = h.name + ' · ' + h.id;
+      var html = '';
+      if (!h.quizzes.length) html = '<div class="card"><p class="muted" style="margin:0">No quizzes are open for you right now.</p></div>';
+      h.quizzes.forEach(function (q, i) {
+        var meta = q.count + ' questions' + (q.duration ? ' · ' + q.duration + ' min' : '') +
+                   (q.closesAt && q.state !== 'upcoming' && q.state !== 'submitted' && q.state !== 'result' ? ' · closes ' + when(q.closesAt) : '');
+        var right = {
+          upcoming: '<span class="pill info">Opens ' + esc(q.opensAt ? when(q.opensAt) : 'soon') + '</span>',
+          available: '<button class="btn sm" data-i="' + i + '" data-a="start">Start</button>',
+          in_progress: '<button class="btn sm" data-i="' + i + '" data-a="start">Continue</button>',
+          submitted: '<span class="pill">Submitted · awaiting result</span>',
+          result: '<button class="btn ok sm" data-i="' + i + '" data-a="result">View result</button>'
+        }[q.state];
+        html += '<div class="card quiz-card"><div class="info"><div class="course">' + esc(q.course) + '</div><div class="title">' + esc(q.title) + '</div><div class="muted">' + meta + '</div></div>' + right + '</div>';
+      });
+      $('quizList').innerHTML = html;
+      Array.prototype.forEach.call($('quizList').querySelectorAll('button[data-i]'), function (b) {
+        b.onclick = function () {
+          var q = S.home.quizzes[+b.getAttribute('data-i')];
+          if (b.getAttribute('data-a') === 'result') openResult(q, b); else openIntro(q);
+        };
+      });
+      show('v-home');
+      loadMarks(); window.LecternStudentClass.home();
+    }).catch(function (e) { if (!sessionError(e)) { show('v-login'); $('loginErr').textContent = e; } });
+  }
+
+  // "My marks": the student's own course marks, shown once the teacher releases them
+  function mnum(v) { return v === null || v === undefined || v === '' ? '' : String(Math.round(Number(v) * 100) / 100); }
+  function loadMarks() {
+    return call('studentMarks', S.token).then(function (list) {
+      $('myMarks').innerHTML = (list || []).map(function (m) {
+        var rows = m.items.map(function (it) {
+          var tot = /^total\b/i.test(it.label);
+          return '<tr' + (tot ? ' class="tot"' : '') + '><td>' + esc(it.label) + '</td><td class="v">' +
+            (it.v === null ? '—' : esc(mnum(it.v))) + ' <span>/ ' + esc(mnum(it.max)) + '</span></td></tr>';
+        }).join('');
+        var gap = m.items.some(function (it) { return it.v === null; });
+        return '<div class="card mcard"><div class="course">' + esc(m.course) + '</div><div class="title">' + esc(m.title) + '</div>' +
+          '<table class="mtab">' + rows + '</table>' + (gap ? '<div class="muted" style="margin-top:8px">— = not taken</div>' : '') +
+          (m.note ? '<div class="fb">' + esc(m.note) + '</div>' : '') + '</div>';
+      }).join('');
+    }).catch(function (e) { if (!sessionError(e)) $('myMarks').innerHTML = ''; });
+  }
+
+  function openIntro(q) {
+    S.sel = q;
+    $('introTitle').textContent = q.title;
+    $('introMeta').textContent = q.count + ' questions' + (q.duration ? ' · ' + q.duration + ' minutes' : ' · no time limit');
+    var rules = [
+      'Stay on this screen until you submit. Do <b>not</b> switch apps, open other tabs, or pull down notifications.',
+      'Leaving the exam screen is <b>recorded</b> and your teacher can see it.'
+    ];
+    if (q.maxExits === 0) rules.push('If you leave the screen even once, your quiz will be <b>submitted automatically</b>.');
+    else if (q.maxExits !== null) rules.push('You will get <b>' + q.maxExits + '</b> warning' + (q.maxExits === 1 ? '' : 's') + '. After that, your quiz is <b>submitted automatically</b>.');
+    if (q.needsCode) rules.push('Type the <b>start code</b> your teacher shows in class below.');
+    if (q.duration) rules.push('The timer starts when you press Start. When it reaches zero, your answers are submitted.');
+    if (q.closesAt) rules.push('The quiz closes at <b>' + esc(when(q.closesAt)) + '</b>. Anything unsubmitted is collected then.');
+    rules.push('Your answers save automatically as you go.');
+    rules.push('Turn on Do Not Disturb now so notifications do not count as leaving.');
+    if (q.hasLesson && q.state === 'available') rules.unshift('Study the <b>lesson</b> above first. It <b>closes when you press Start</b> and comes back with your result.');
+    $('introRules').innerHTML = rules.map(function (r) { return '<li>' + r + '</li>'; }).join('');
+    $('btnStart').textContent = q.hasLesson && q.state === 'available' ? 'I have studied the lesson — start' : 'I understand — start';
+    $('introNote').textContent = ''; $('introNote').classList.add('hidden');
+    call('studentNote', S.token, q.quizId).then(function (t) { if (S.sel === q && t) { $('introNote').textContent = t; $('introNote').classList.remove('hidden'); } }).catch(function () {});
+    $('introLesson').innerHTML = '';
+    if (q.hasLesson && q.state === 'available') {
+      $('introLesson').innerHTML = '<p class="muted">Loading the lesson…</p>';
+      call('studentLesson', S.token, q.quizId).then(function (L) { if (S.sel === q) $('introLesson').innerHTML = lessonHtml(L.cards, 'Study first'); })
+        .catch(function (e) { if (!sessionError(e)) $('introLesson').innerHTML = ''; });
+    }
+    $('codeBox').classList.toggle('hidden', !q.needsCode);
+    $('startCode').value = '';
+    $('introErr').textContent = '';
+    show('v-intro');
+  }
+
+  // exam
+  $('btnStart').onclick = function () {
+    var b = this; $('introErr').textContent = '';
+    if (S.sel.needsCode && !$('startCode').value.trim()) { $('introErr').textContent = 'Type the start code your teacher shows in class.'; $('startCode').focus(); return; }
+    enterFullscreen();
+    busy(b, true);
+    call('startQuiz', S.token, S.sel.quizId, $('startCode').value.trim()).then(function (p) {
+      if (p.finished) { exitFullscreen(); unkeep(p.attemptId); return finishView(p.status); }
+      S.paper = p; S.answers = p.answers || {}; S.idx = 0; S.remaining = p.remainingSec;
+      $('introLesson').innerHTML = '';   // the lesson closes when the quiz starts
+      // answers kept on this phone (e.g. typed while offline) win over the last copy the server received
+      var local = kept(p.attemptId), changed = false;
+      if (local) Object.keys(local).forEach(function (k) { if (local[k] !== S.answers[k] && p.questions.some(function (q) { return q.qid === k; })) { S.answers[k] = local[k]; changed = true; } });
+      if (changed) setTimeout(saveNow, 300);
+      $('exTitle').textContent = p.title;
+      var wm = (esc(p.watermark) + ' &nbsp; ').repeat(400);
+      $('wm').innerHTML = wm;
+      updateWarns(p.exits, p.maxExits);
+      renderGrid(); renderQ();
+      show('v-exam');
+      document.body.classList.add('exam-on');
+      S.active = true;
+      startTimer();
+    }).catch(function (e) {
+      exitFullscreen();
+      if (e === 'START_CODE') { S.sel.needsCode = true; $('codeBox').classList.remove('hidden'); $('introErr').textContent = 'Type the start code your teacher shows in class.'; return; }
+      if (!sessionError(e)) $('introErr').textContent = e;
+    })
+      .then(function () { busy(b, false); });
+  };
+
+  function renderQ() {
+    var qs = S.paper.questions, q = qs[S.idx];
+    $('exNum').textContent = 'Question ' + (S.idx + 1) + ' of ' + qs.length;
+    $('exPts').textContent = q.points + (q.points === 1 ? ' point' : ' points');
+    $('exQ').textContent = q.prompt;
+    var im = $('exImg');
+    if (q.image) { if (im.getAttribute('src') !== q.image) im.src = q.image; im.classList.remove('hidden'); }
+    else { im.classList.add('hidden'); im.removeAttribute('src'); }
+    var cur = S.answers[q.qid] || '';
+    if (q.type === 'mcq') {
+      $('exA').innerHTML = q.options.map(function (o) {
+        return '<div class="opt' + (cur === o.key ? ' sel' : '') + '" data-k="' + o.key + '"><span class="dot"></span><span>' + esc(o.text) + '</span></div>';
+      }).join('');
+      Array.prototype.forEach.call($('exA').querySelectorAll('.opt'), function (el) {
+        el.onclick = function () { setAnswer(q.qid, el.getAttribute('data-k')); renderQ(); };
+      });
+    } else if (q.type === 'match') {
+      var m = {};
+      (cur ? cur.split(';') : []).forEach(function (pr) { var kv = pr.split('='); m[kv[0]] = kv[1]; });
+      $('exA').innerHTML = '<p class="ohint">For each item, open its list (— choose —) and pick the answer that matches it. Each answer is used once.</p>' + q.left.map(function (l) {
+        return '<div class="mrow' + (m[l.key] ? ' set' : '') + '"><div class="ml" dir="auto">' + esc(l.text) + '</div><select aria-label="' + esc(l.text) + '" data-l="' + l.key + '"><option value="">— choose —</option>' +
+          q.right.map(function (r) { return '<option value="' + r.id + '"' + (String(m[l.key]) === String(r.id) ? ' selected' : '') + '>' + esc(r.text) + '</option>'; }).join('') + '</select></div>';
+      }).join('');
+      Array.prototype.forEach.call($('exA').querySelectorAll('select'), function (sel) {
+        sel.onchange = function () {
+          var parts = [];
+          Array.prototype.forEach.call($('exA').querySelectorAll('select'), function (x) { if (x.value) parts.push(x.getAttribute('data-l') + '=' + x.value); x.closest('.mrow').classList.toggle('set', !!x.value); });
+          setAnswer(q.qid, parts.join(';')); renderGrid();
+        };
+      });
+    } else if (q.type === 'order') {
+      var ids = cur ? cur.split(',') : q.items.map(function (it) { return String(it.id); });
+      var byId = {}; q.items.forEach(function (it) { byId[it.id] = it; });
+      $('exA').innerHTML = '<p class="ohint">Put the items in the right order with the arrows (first at the top).' + (cur ? '' : ' Then press <b>This is my order</b>, or move an item.') + '</p>' +
+        ids.map(function (id, i) {
+          return '<div class="oitem"><span class="on">' + (i + 1) + '</span><span class="ot" dir="auto">' + esc(byId[id] ? byId[id].text : '') + '</span>' +
+            '<button data-m="-1" data-i="' + i + '"' + (i ? '' : ' disabled') + ' aria-label="Move up">↑</button><button data-m="1" data-i="' + i + '"' + (i < ids.length - 1 ? '' : ' disabled') + ' aria-label="Move down">↓</button></div>';
+        }).join('') + (cur ? '' : '<button class="btn ghost sm" id="exKeep">This is my order</button>');
+      Array.prototype.forEach.call($('exA').querySelectorAll('.oitem button'), function (b) {
+        b.onclick = function () {
+          var i = +b.getAttribute('data-i'), j = i + +b.getAttribute('data-m'), t = ids[i];
+          ids[i] = ids[j]; ids[j] = t;
+          setAnswer(q.qid, ids.join(',')); renderQ();
+        };
+      });
+      if ($('exKeep')) $('exKeep').onclick = function () { setAnswer(q.qid, ids.join(',')); renderQ(); };
+    } else if (q.type === 'essay') {
+      $('exA').innerHTML = '<textarea id="exInput" class="essay" rows="9" autocomplete="off" autocorrect="off" spellcheck="false" dir="auto" placeholder="Write your answer here"></textarea><div class="wc" id="exWc"></div>';
+      var ta = $('exInput'); ta.value = cur;
+      var wc = function () { var n = (ta.value.match(/\S+/g) || []).length; $('exWc').textContent = n + (n === 1 ? ' word' : ' words'); };
+      ta.oninput = function () { setAnswer(q.qid, ta.value, true); wc(); };
+      wc();
+    } else {
+      $('exA').innerHTML = '<input type="text" id="exInput" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Type your answer">';
+      var inp = $('exInput'); inp.value = cur;
+      inp.oninput = function () { setAnswer(q.qid, inp.value, true); };
+    }
+    $('btnPrev').disabled = S.idx === 0;
+    $('btnNext').textContent = S.idx === qs.length - 1 ? 'Review & submit' : 'Next ›';
+    $('exProg').style.width = (answeredCount() / qs.length * 100) + '%';
+    renderGrid();
+  }
+  function renderGrid() {
+    var qs = S.paper.questions;
+    $('exGrid').innerHTML = qs.map(function (q, i) {
+      var c = (S.answers[q.qid] ? 'done' : '') + (i === S.idx ? ' cur' : '');
+      return '<button class="' + c + '" data-i="' + i + '">' + (i + 1) + '</button>';
+    }).join('');
+    Array.prototype.forEach.call($('exGrid').querySelectorAll('button'), function (b) {
+      b.onclick = function () { S.idx = +b.getAttribute('data-i'); renderQ(); };
+    });
+  }
+  function answeredCount() { return S.paper.questions.filter(function (q) { return S.answers[q.qid]; }).length; }
+  function setAnswer(qid, v, typing) {
+    S.answers[qid] = v;
+    keep(S.paper.attemptId, S.answers);
+    $('exSave').textContent = 'Saving…';
+    if (typing) { $('exProg').style.width = (answeredCount() / S.paper.questions.length * 100) + '%'; renderGrid(); }
+    clearTimeout(S.saveT); S.saveT = setTimeout(saveNow, typing ? 5000 : 2000);
+  }
+  function saveNow() {
+    if (!S.active) return;
+    if (S.saving) { S.pendingSave = true; return; }
+    S.saving = true;
+    call('saveAnswers', S.token, S.paper.attemptId, S.answers).then(function (r) {
+      if (r.finished) return endExam(r.status);
+      syncTime(r.remainingSec);
+      $('exSave').textContent = 'All answers saved';
+    }).catch(function (e) {
+      if (!sessionError(e)) $('exSave').textContent = 'Saved on this phone · will send when the connection is back';
+      clearTimeout(S.saveT); S.saveT = setTimeout(saveNow, 5000);
+    }).then(function () {
+      S.saving = false;
+      if (S.pendingSave) { S.pendingSave = false; saveNow(); }
+    });
+  }
+  $('btnPrev').onclick = function () { if (S.idx > 0) { S.idx--; renderQ(); } };
+  $('btnNext').onclick = function () {
+    if (S.idx < S.paper.questions.length - 1) { S.idx++; renderQ(); } else confirmSubmit();
+  };
+  $('btnSubmit').onclick = confirmSubmit;
+
+  function confirmSubmit() {
+    var n = answeredCount(), total = S.paper.questions.length;
+    modal('<h2>Submit your quiz?</h2><p>You answered <b>' + n + '</b> of <b>' + total + '</b> questions.' +
+          (n < total ? ' <span style="color:var(--bad)">' + (total - n) + ' unanswered.</span>' : '') +
+          '</p><p class="muted">You cannot change your answers after submitting.</p>' +
+          '<div class="actions"><button class="btn ghost" id="mCancel">Keep working</button><button class="btn ok" id="mGo">Submit</button></div>');
+    $('mCancel').onclick = function () { closeModal(); enterFullscreen(); };
+    $('mGo').onclick = function () { submit($('mGo')); };
+  }
+  function submit(btn) {
+    busy(btn, true);
+    clearTimeout(S.saveT);
+    S.active = false;
+    call('submitQuiz', S.token, S.paper.attemptId, S.answers).then(function (r) {
+      closeModal(); endExam(r.status);
+    }).catch(function (e) {
+      if (sessionError(e)) { closeModal(); return; }
+      S.active = true; busy(btn, false);
+      toast('Could not submit — check your connection and try again.');
+    });
+  }
+
+  // The server is the clock: every save and a heartbeat bring back the real time left (it may have been extended).
+  function syncTime(sec) {
+    if (sec === null || sec === undefined) return;
+    var was = S.remaining;
+    S.remaining = sec;
+    if (S.remaining > 0 && (was === null || was === undefined)) startTimer();
+    else { $('exTimer').textContent = fmt(S.remaining); $('exTimer').classList.toggle('low', S.remaining <= 60); }
+    if (was !== null && was !== undefined && sec - was > 30) toast('Your teacher gave you extra time.');
+  }
+  function startTimer() {
+    clearInterval(S.tick); clearInterval(S.beat);
+    S.beat = setInterval(function () { if (S.active && !S.saving && !S.ending) saveNow(); }, 45000);
+    if (S.remaining === null || S.remaining === undefined) { $('exTimer').textContent = 'No limit'; return; }
+    var t = $('exTimer');
+    S.tick = setInterval(function () {
+      if (S.ending) return;
+      S.remaining--;
+      t.textContent = fmt(S.remaining);
+      t.classList.toggle('low', S.remaining <= 60);
+      if (S.remaining <= 0 && S.active) timeUp();
+    }, 1000);
+    t.textContent = fmt(S.remaining);
+  }
+  function timeUp(tries) {
+    tries = tries || 0;
+    S.ending = true;
+    modal('<h2>Time is up</h2><p class="muted">' + (tries ? 'Waiting for the connection to send your answers… Keep this page open.' : 'Submitting your answers…') + '</p>');
+    // Check first: the teacher may have given extra time
+    call('saveAnswers', S.token, S.paper.attemptId, S.answers).then(function (r) {
+      if (r.finished) return endExam(r.status === 'submitted' ? 'timeup' : r.status);
+      if (r.remainingSec !== null && r.remainingSec !== undefined && r.remainingSec > 3) {
+        S.ending = false; closeModal(); syncTime(r.remainingSec); enterFullscreen(); return;
+      }
+      S.active = false;
+      return call('submitQuiz', S.token, S.paper.attemptId, S.answers)
+        .then(function (r2) { endExam(r2.status === 'submitted' ? 'timeup' : r2.status); });
+    }).catch(function (e) {
+      if (sessionError(e)) return;
+      // No connection at the last moment: keep trying while the server still accepts the answers (about a minute)
+      if (tries < 9) { S.retryT = setTimeout(function () { timeUp(tries + 1); }, 5000); return; }
+      stopExam(); closeModal(); finishView('timeout');   // the copy on this phone is kept; the teacher's page collects what was saved
+    });
+  }
+
+  function stopExam() {
+    S.active = false; S.ending = false; clearInterval(S.tick); clearInterval(S.beat); clearTimeout(S.saveT); clearTimeout(S.blurT); clearTimeout(S.retryT);
+    document.body.classList.remove('exam-on'); exitFullscreen();
+  }
+  function endExam(status) { if (S.paper) unkeep(S.paper.attemptId); stopExam(); closeModal(); finishView(status); }
+  window.addEventListener('online', function () { if (S.active) saveNow(); });
+  function finishView(status) {
+    var msgs = {
+      submitted: ['Submitted', 'Your answers were submitted. Your teacher will release the results after checking them.'],
+      timeup: ['Time is up', 'Your answers were submitted automatically when the timer ended.'],
+      timeout: ['Time is up', 'The time limit passed, so your saved answers were submitted.'],
+      locked: ['Quiz submitted automatically', 'You left the exam screen more times than allowed, so your saved answers were submitted. Your teacher can see the record.'],
+      closed: ['Quiz closed', 'Your teacher closed the quiz and your saved answers were collected.'],
+      reset: ['Start again', 'Your teacher reset this quiz so you can take it again from the beginning. Go back to your quizzes and start it again.']
+    };
+    var m = msgs[status] || ['Submitted', 'This quiz has already been submitted.'];
+    $('doneTitle').textContent = m[0]; $('doneMsg').textContent = m[1];
+    show('v-done');
+  }
+
+  // leaving-the-screen detection
+  function updateWarns(n, max) {
+    var w = $('exWarns');
+    w.textContent = max === null || max === undefined ? 'Exits: ' + n : 'Warnings: ' + n + '/' + max;
+    w.classList.toggle('hit', n > 0);
+  }
+  // One leave = one exit: after an exit is counted, nothing else counts until the student
+  // is back on the exam screen and has stayed there for 3 seconds.
+  function cameBack() { if (S.away) { S.away = false; S.backAt = Date.now(); } }
+  function reportExit(kind) {
+    if (!S.active || S.away) return;
+    if (Date.now() - S.backAt < 3000) return;
+    S.away = true;
+    call('logExit', S.token, S.paper.attemptId, kind, true).then(function (r) {
+      if (r.finished) return endExam(r.status);
+      updateWarns(r.exits, r.max);
+      var left = r.max === null ? null : r.max - r.exits;
+      modal('<h2 style="color:var(--bad)">You left the exam screen</h2>' +
+            '<p>This has been recorded and your teacher can see it.</p>' +
+            (left === null ? '' : left > 0
+              ? '<p><b>' + left + '</b> warning' + (left === 1 ? '' : 's') + ' left. After that, your quiz will be submitted automatically.</p>'
+              : '<p><b>This was your last warning.</b> If you leave again, your quiz will be submitted automatically.</p>') +
+            '<div class="actions"><button class="btn" id="mBack">Return to exam</button></div>');
+      $('mBack').onclick = function () { closeModal(); cameBack(); enterFullscreen(); };
+    }).catch(function (e) { S.away = false; sessionError(e); });
+  }
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) reportExit('left the app/tab'); else cameBack();
+  });
+  // Losing focus while the page stays visible (e.g. a pop-up or split screen) is logged for the
+  // teacher but not counted: inside Google's web-app frame it also happens on ordinary taps.
+  window.addEventListener('blur', function () {
+    if (!S.active) return;
+    clearTimeout(S.blurT);
+    S.blurT = setTimeout(function () {
+      if (S.active && !S.away && !document.hidden && !document.hasFocus()) {
+        call('logExit', S.token, S.paper.attemptId, 'focus left the page for 5+ seconds', false).catch(function () {});
+      }
+    }, 5000);
+  });
+  window.addEventListener('focus', function () { clearTimeout(S.blurT); });
+  document.addEventListener('fullscreenchange', function () {
+    if (S.active && S.fsUsed && !document.fullscreenElement && !document.hidden) reportExit('left full screen');
+  });
+  ['copy', 'cut', 'paste', 'contextmenu', 'dragstart'].forEach(function (ev) {
+    document.addEventListener(ev, function (e) { if (S.active) e.preventDefault(); });
+  });
+  document.addEventListener('keydown', function (e) {
+    if (S.active && (e.ctrlKey || e.metaKey) && /^[acvpsx]$/i.test(e.key)) e.preventDefault();
+  });
+
+  function enterFullscreen() {
+    var el = document.documentElement;
+    try {
+      var p = el.requestFullscreen ? el.requestFullscreen() : (el.webkitRequestFullscreen ? el.webkitRequestFullscreen() : null);
+      if (p && p.then) p.then(function () { S.fsUsed = true; }).catch(function () { S.fsUsed = false; });
+    } catch (e) { S.fsUsed = false; }
+  }
+  function exitFullscreen() {
+    var was = S.fsUsed; S.fsUsed = false;
+    try { if (was && document.fullscreenElement && document.exitFullscreen) document.exitFullscreen(); } catch (e) {}
+  }
+
+  // results
+  function lessonHtml(cards, label) {
+    if (!cards || !cards.length) return '';
+    var txt = function (t) { return esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\n/g, '<br>'); };
+    return '<div class="lesson"><div class="lhead"><span class="pill info">' + esc(label) + '</span><span class="muted">' + cards.length + ' card' + (cards.length === 1 ? '' : 's') + '</span></div>' +
+      cards.map(function (c, i) {
+        return '<div class="lcard"><span class="ln">' + (i + 1) + ' / ' + cards.length + '</span>' + (c.t ? '<h3 dir="auto">' + esc(c.t) + '</h3>' : '') +
+          (c.img ? '<img alt="" src="' + esc(c.img) + '">' : '') + (c.x ? '<div class="lx" dir="auto">' + txt(c.x) + '</div>' : '') + '</div>';
+      }).join('') + '</div>';
+  }
+  function openResult(q, btn) {
+    busy(btn, true);
+    call('studentResult', S.token, q.quizId).then(function (r) {
+      $('resTitle').textContent = r.title;
+      $('resScore').innerHTML = r.reported !== null && r.reported !== undefined
+        ? esc(r.reported) + ' <span>/ ' + esc(r.outOf) + '</span><div class="resub">' + esc(r.score) + ' / ' + esc(r.max) + ' points</div>'
+        : esc(r.score) + ' <span>/ ' + esc(r.max) + '</span>';
+      $('resFb').innerHTML = r.feedback ? '<div class="fb"><b>Teacher feedback</b><br>' + esc(r.feedback) + '</div>' : '';
+      var keyless = r.items && r.items.length && r.items[0].hideKey;
+      $('resItems').innerHTML = r.items ? '<h2 style="margin-top:20px">' + (keyless ? 'Comments on your answers' : 'Your answers') + '</h2>' + r.items.map(function (it) {
+        var cls = it.earned >= it.points ? 'ok' : it.earned > 0 ? 'part' : 'bad';
+        return '<div class="item ' + cls + '"><div class="q">' + it.n + '. ' + esc(it.prompt) + ' <span class="mark">' + it.earned + ' / ' + it.points + '</span></div>' +
+          (it.image ? '<img class="qimg" alt="" src="' + esc(it.image) + '">' : '') +
+          '<div class="line">Your answer: <b>' + (it.given ? esc(it.given) : '<i>no answer</i>') + '</b></div>' +
+          (it.hideKey || !it.correct || it.earned >= it.points ? '' : '<div class="line">Correct answer: <b>' + esc(it.correct) + '</b></div>') +
+          (it.explanation && !it.hideKey ? '<div class="expl">' + esc(it.explanation) + '</div>' : '') +
+          (it.comment ? '<div class="tcomment"><b>Teacher\'s comment:</b> ' + esc(it.comment) + '</div>' : '') + '</div>';
+      }).join('') : '';
+      show('v-result');
+      if (q.hasLesson) call('studentLesson', S.token, q.quizId).then(function (L) { $('resItems').insertAdjacentHTML('beforeend', '<h2 style="margin-top:20px">Lesson</h2>' + lessonHtml(L.cards, 'Review')); }).catch(function () {});
+    }).catch(function (e) { if (!sessionError(e)) toast(e); }).then(function () { busy(btn, false); });
+  }
+
+  // resume an existing session on reload
+  Array.prototype.forEach.call(document.querySelectorAll('.jf'), function (f) {
+    var i = f.querySelector('.jc'); try { i.value = localStorage.getItem('lectern-last-class') || ''; } catch (e) {}
+    f.onsubmit = function (e) { e.preventDefault(); var c = i.value.trim().toUpperCase().replace(/[^A-Z0-9]/g, ''); if (!c) return; try { localStorage.setItem('lectern-last-class', c); } catch (x) {} location.href = 'live/index.html#/join?s=' + encodeURIComponent(c); };
+  });
+  window.LecternInstall.mount($('inst'));
+  var pv = /[#&]preview=([^&]+)/.exec(location.hash);
+  if (pv && !window.LecternApi.online && window.LecternEngine && window.LecternEngine.ready()) {   // teacher's preview on the same computer
+    var sid = decodeURIComponent(pv[1]); history.replaceState(null, '', location.pathname);
+    call('studentLogin', sid, window.LecternEngine.code(sid)).then(function (r) { S.token = r.token; store('lx_t', r.token); loadHome(); }).catch(function (e) { show('v-login'); $('loginErr').textContent = e; });
+  } else {
+    var saved = load('lx_t'), kept1 = remembered();
+    if (!saved && kept1 && kept1.t && Date.now() - kept1.at < 5.5 * 36e5) { saved = kept1.t; store('lx_t', saved); }
+    if (saved) { S.token = saved; loadHome(); } else if (!signInAgain()) show('v-login');
+    if (!window.LecternApi.online && !(window.LecternEngine && window.LecternEngine.ready())) { $('btnLogin').disabled = true; $('loginErr').textContent = 'Quizzes are not online yet. You can still join a live class below.'; }
+  }
+})();
+</script>
+<script>if (location.protocol.startsWith('http') && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});</script>
+</body>
+</html>

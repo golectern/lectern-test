@@ -1,0 +1,30 @@
+/* Slides and live: line icons instead of emojis on the teacher's screens. Student reactions keep their emojis. */
+(function () {
+  'use strict';
+  if (window.LecternPhone) return;
+  const P = {
+    '🖱': '<path d="m6 4 12 8-6 1-3 6z"/>', '🔤': '<path d="M5 6V4h14v2M12 4v16M9 20h6"/>', '▦': '<path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/>',
+    '⚙': '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.600 5.600l2.100 2.100M16.300 16.300l2.100 2.100M5.600 18.400l2.100-2.100M16.300 7.700l2.100-2.100"/>',
+    '🧠': '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13l2 2 4-4"/>', '💾': '<path d="M5 4h11l3 3v13H5zM8 4v5h7V4M8 20v-6h8v6"/>',
+    '⬆': '<path d="M12 16V5m0 0L7.500 9.500M12 5l4.500 4.500M5 19h14"/>', '⬇': '<path d="M12 5v11m0 0 4.500-4.500M12 16l-4.500-4.500M5 20h14"/>', '📥': '<path d="M12 4v10m0 0 4-4m-4 4-4-4M4 15v5h16v-5"/>',
+    '📚': '<path d="M5 4h4v16H5zM9 4h4v16H9zM14.500 5l3.800-1 3 15-3.800 1z"/>', '📁': '<path d="M3 6h7l2 2h9v11H3z"/>', '✎': '<path d="M4 20h4L19 9l-4-4L4 16z"/>', '✏': '<path d="M4 20h4L19 9l-4-4L4 16z"/>',
+    '📊': '<path d="M4 20h16M7 17v-6M12 17V6M17 17v-9"/>', '🏆': '<path d="M8 4h8v6a4 4 0 0 1-8 0zM8 6H4c0 3 1.500 5 4 5M16 6h4c0 3-1.500 5-4 5M12 14v4M8 20h8"/>', '🧑‍🎓': '<circle cx="12" cy="8" r="4"/><path d="M4.500 20c.7-4 3.500-6 7.500-6s6.800 2 7.500 6"/>',
+    '🛟': '<path d="M12 3 5 6v6c0 4 3 7 7 9 4-2 7-5 7-9V6z"/>', '🖨': '<path d="M7 9V4h10v5M7 17H4V9h16v8h-3M7 14h10v6H7z"/>', '🔑': '<circle cx="8" cy="15" r="4"/><path d="m11 12 8-8M16 7l3 3"/>', '🔒': '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+    '🖼': '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 16 5-5 5 5 3-3 5 5"/>', '⬜': '<rect x="5" y="5" width="14" height="14" rx="1"/>', '⬛': '<rect x="5" y="5" width="14" height="14" rx="1" fill="currentColor"/>', '📝': '<path d="M5 4h14v16H5zM8 9h8M8 13h8M8 17h5"/>',
+    '⏱': '<circle cx="12" cy="13" r="7"/><path d="M12 13V9M10 3h4"/>', '❓': '<path d="M4 5h16v11H9l-5 4z"/><path d="M12 13h.01M10 8.500a2 2 0 1 1 2.500 2c-.3.1-.5.300-.5.700"/>', '🎲': '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.500 8.500h.01M15.500 8.500h.01M12 12h.01M8.500 15.500h.01M15.500 15.500h.01" stroke-width="2.600"/>',
+    '📱': '<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11.500 18h1"/>', '⛶': '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>', '🗑': '<path d="M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13"/>', '👥': '<circle cx="8" cy="8" r="3"/><circle cx="16.500" cy="8" r="3"/><path d="M2.500 19c.4-3.400 2.500-5 5.500-5s5 1.600 5.500 5M16 14c3 0 5 1.600 5.500 5"/>',
+    '🔘': '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3" fill="currentColor"/>', '✅': '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="m8 12 3 3 5-6"/>', '✍': '<path d="M4 20h4L19 9l-4-4L4 16zM13 20h7"/>', '🔢': '<path d="M9 6h11M9 12h11M9 18h11M4 5l1.500-1v4M4 11h2l-2 3h2M4 17h2v3H4"/>', '☁': '<path d="M7 18a4 4 0 0 1-.500-8A5.500 5.500 0 0 1 17 9.500 4.300 4.300 0 0 1 17 18z"/>',
+    '💡': '<path d="M9 17h6M10 20h4M8.500 14a6 6 0 1 1 7 0c-.500.500-.500 1-.500 3H9c0-2 0-2.500-.500-3z"/>', '🎚': '<path d="M4 12h16"/><circle cx="14" cy="12" r="3"/>', '📖': '<path d="M12 6c-2-1.500-5-2-8-2v14c3 0 6 .500 8 2 2-1.500 5-2 8-2V4c-3 0-6 .500-8 2zM12 6v14"/>', '⚡': '<path d="M13 3 5 14h6l-1 7 8-11h-6z"/>', '🔥': '<path d="M12 3c1 4 5 5 5 10a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 1-2 0-5 1-9z"/>', '🚶': '<circle cx="12" cy="5" r="2"/><path d="m9 21 2-6-2-3 1-4h3l2 3 3 1M11 15l3 2 1 4"/>', '🎉': '<path d="m4 20 5-13 8 8zM14 5c1-2 3-2 4-1M17 10c2-1 4 0 4 2"/>',
+    '📄': '<path d="M6 3h9l4 4v14H6zM14 3v5h5"/>', '🎬': '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3z"/>', '🌐': '<circle cx="12" cy="12" r="8"/><path d="M4 12h16M12 4c3 3 3 13 0 16-3-3-3-13 0-16z"/>', '🔗': '<path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/>', '📺': '<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8M12 17v4"/>', '🖥': '<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8M12 17v4"/>', '🔴': '<circle cx="12" cy="12" r="4" fill="currentColor"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2"/>', '🖍': '<path d="m9 15-4 5h6l2-2M9 15l8-11 4 3-8 11zM9 15l4 3"/>', '🧽': '<path d="m8 19-4-4 10-10 6 6-8 8zM8 19h12M9 10l6 6"/>', '🔦': '<circle cx="12" cy="12" r="4"/><path d="M4 8V4h4M20 8V4h-4M4 16v4h4M20 16v4h-4"/>', '💬': '<path d="M4 5h16v11H9l-5 4z"/>', '🔍': '<circle cx="11" cy="11" r="6"/><path d="m20 20-4.500-4.500"/>', '🙋': '<path d="M7 12V6a1.500 1.500 0 0 1 3 0v5V4.500a1.500 1.500 0 0 1 3 0V11V6a1.500 1.500 0 0 1 3 0v8c0 4-2 6-5 6s-4-1-6-5l-1-2c1-1.500 2-1 3 0z"/>', '✋': '<path d="M7 12V6a1.500 1.500 0 0 1 3 0v5V4.500a1.500 1.500 0 0 1 3 0V11V6a1.500 1.500 0 0 1 3 0v8c0 4-2 6-5 6s-4-1-6-5l-1-2c1-1.500 2-1 3 0z"/>',
+  };
+  const keys = Object.keys(P).sort((a, b) => b.length - a.length);
+  const WHERE = '.btn,.tb,h2,h3,h4,summary,.icon-btn,.thumb-ico,.dz-icon,.chip,.lbl,.tab,.pop button,.menu-pop button,label.check,.q-text,.muted.sm,.badge,b,span', SKIP = '.live-stage,.react-layer,.people,.aud,.emoji-grid,.stage,.signals,[contenteditable],option,.lesson-title,.item-title';
+  const svg = (k) => { const x = document.createElement('span'); x.innerHTML = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">' + P[k] + '</svg>'; return x.firstChild; };
+  function swap(n) {
+    const p = n.parentElement; if (!p || !p.matches(WHERE) || p.closest(SKIP) || p.closest('svg')) return;
+    const s = n.data, t = s.trimStart(), k = keys.find((x) => t.startsWith(x)); if (!k) return;
+    n.data = t.slice(k.length).replace(/^\uFE0F/, ''); p.insertBefore(svg(k), n);
+  }
+  function walk(r) { if (r.nodeType === 3) return swap(r); if (r.nodeType !== 1) return; const w = document.createTreeWalker(r, 4), a = []; while (w.nextNode()) a.push(w.currentNode); a.forEach(swap); }
+  new MutationObserver((ms) => ms.forEach((m) => m.type === 'childList' ? m.addedNodes.forEach(walk) : swap(m.target))).observe(document.documentElement, { childList: true, characterData: true, subtree: true });
+})();
