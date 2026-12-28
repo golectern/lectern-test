@@ -64,7 +64,7 @@
     const net = H.net.host(code, {
       onOpen: () => { netStatus = 'online'; updateBadge(); },
       onStatus: (s) => { netStatus = s; updateBadge(); },
-      onCodeChange: (c) => { code = c; H.toast(t('codeBusy', { code: c })); updateBadge(); if (sessModal) { sessModal.close(); openSession(); } },
+      onCodeChange: (c) => { code = c; H.toast(t('codeBusy', { code: c })); if (liveOn) announce(); updateBadge(); if (sessModal) { sessModal.close(); openSession(); } },
       onConn: (conn) => {
         const role = conn.metadata && conn.metadata.role;
         if (role === 'aud') live.join(conn);
@@ -87,7 +87,24 @@
     const live = H.live.create({
       net, wrap, lesson, getCode: () => code,
       onChange: () => { pushRemote(); updateBadge(); },
+      onStart: () => announce(),
     });
+
+    // ---------- "Join now" on the students' page: from the first Join panel, quiz or activity until you leave ----------
+    const liveKey = H.uid(12); let liveOn = '', liveBeat = 0;
+    const tell = (c) => window.LecternApi.call('teacherSetLive', liveOn, { course: lesson.course || '*', code: c, key: liveKey }).catch((e) => console.warn('live', e));
+    async function announce() {
+      if (!window.LecternApi.online || !H.settings.get('joinBtn', true)) return;
+      if (!liveOn) { let k = null; try { k = await window.LecternSync.signIn(); } catch (e) { /* not signed in */ } if (!k || !document.body.contains(wrap)) return; liveOn = k; }
+      tell(code); clearInterval(liveBeat); liveBeat = setInterval(() => tell(code), 4 * 60000);
+    }
+    function hush() { clearInterval(liveBeat); if (liveOn) tell(''); liveOn = ''; }
+    function onGone() {
+      if (!liveOn) return;
+      const url = window.LecternApi.server, body = JSON.stringify({ fn: 'teacherSetLive', args: [liveOn, { code: '', key: liveKey }] }), sw = navigator.serviceWorker && navigator.serviceWorker.controller;
+      if (sw) sw.postMessage({ lectern: 'last', url, body }); else navigator.sendBeacon(url, body);
+    }
+    window.addEventListener('pagehide', onGone);
 
     // ---------- activities during the lesson (riddles, rebus, games) ----------
     let actFrame = null;
@@ -448,10 +465,11 @@
     // ---------- session panel (QR codes) ----------
     let sessModal = null;
     function openSession() {
+      announce();
       const ready = H.isPublicReady();
       const rUrl = H.remoteUrl(code), jUrl = H.joinUrl(code);
       const body = h('div.sess',
-        h('div.row.wrap.sess-class', h('b', 'Class'), H.course.pick(lesson.course, 'Any of my students', async (v) => { lesson.course = v; H.roster.course = v; await H.store.saveLesson(lesson); live.recheck(); sessModal && (sessModal.close(), openSession()); }), h('span.muted.sm', 'Only students on this class list can join.')),
+        h('div.row.wrap.sess-class', h('b', 'Class'), H.course.pick(lesson.course, 'Any of my students', async (v) => { lesson.course = v; H.roster.course = v; await H.store.saveLesson(lesson); live.recheck(); if (liveOn) announce(); sessModal && (sessModal.close(), openSession()); }), h('span.muted.sm', 'Only students on this class list can join.')),
         !lesson.course ? h('div.warn-box', 'No course is chosen for this lesson, so any student from any course can join. Choose a course above to keep courses separate.') : null,
         !ready ? h('div.warn-box', t('notPublicWarn'), ' ', h('button.btn.sm', { on: { click: () => { sessModal.close(); H.openSettings(); } } }, t('settings'))) : null,
         h('div.sess-grid',
@@ -473,6 +491,7 @@
             h('div.row.wrap',
               h('button.btn.ghost.sm', { on: { click: () => copy(jUrl) } }, '🔗 ' + t('copyLink')),
               h('button.btn.primary.sm', { on: { click: () => { sessModal.close(); live.showJoin(); } } }, '📺 ' + t('showJoinScreen'))),
+            !window.LecternApi.online ? null : h('label.check', h('input', { type: 'checkbox', checked: H.settings.get('joinBtn', true), on: { change: (e) => { H.settings.set('joinBtn', e.target.checked); if (e.target.checked) announce(); else hush(); } } }), ' Show "Join now" on students\u2019 phones'),
             h('div.muted.sm', t('nJoined', { n: live.count() })))),
         h('div.row.wrap.sess-foot',
           h('span.muted.sm', t('status') + ': ' + t('net_' + netStatus)),
@@ -695,7 +714,7 @@
       document.removeEventListener('click', closePops);
       document.removeEventListener('visibilitychange', reqWake);
       try { wake && wake.release(); } catch (e) { /* ignore */ }
-      live.destroy(); net.close();
+      window.removeEventListener('pagehide', onGone); hush(); live.destroy(); net.close();
       pptxCache.forEach((p) => p.then((c) => { try { c.pv.destroy(); } catch (e) { /* ignore */ } c.hidden.remove(); }).catch(() => {}));
       H.store.saveLesson(lesson);
       closePops();

@@ -1,5 +1,5 @@
 /* Keeps Lectern working without internet. The name changes whenever any file changes. */
-const NAME = 'lectern-class-a02aef7f';
+const NAME = 'lectern-class-4942c38f';
 const FILES = [
 "./",
 "activities.html",
@@ -38,6 +38,7 @@ const FILES = [
 "js/install.js",
 "js/logic.js",
 "js/pictures.js",
+"js/push.js",
 "js/sample.js",
 "js/shell.js",
 "js/student-class.js",
@@ -73,6 +74,21 @@ const FILES = [
 ];
 self.addEventListener('install', (e) => e.waitUntil(caches.open(NAME).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith('lectern-class-') && k !== NAME).map((k) => caches.delete(k)))).then(() => self.clients.claim())));
+// The last words of a page that is closing: its own requests would be lost with it
+self.addEventListener('message', (e) => { const m = e.data; if (m && m.lectern === 'last' && /^https?:/.test(m.url)) e.waitUntil(fetch(m.url, { method: 'POST', body: m.body, headers: { 'Content-Type': 'text/plain;charset=utf-8' }, credentials: 'omit' }).catch(() => {})); });
+// Notifications: the text is made by the teacher's script and never contains private words
+self.addEventListener('push', (e) => {
+  let m = {}; try { m = e.data.json(); } catch (x) { /* a notification without words */ }
+  e.waitUntil(Promise.all([
+    self.registration.showNotification(m.title || 'Lectern', { body: m.body || 'There is something new.', tag: m.tag || 'lectern', icon: 'icons/lectern-l-192.png' }),
+    self.navigator.setAppBadge ? self.navigator.setAppBadge().catch(() => {}) : null,
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((l) => l.forEach((c) => c.postMessage({ lectern: 'new' }))),
+  ]));
+});
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((l) => { const c = l.find((x) => x.url.includes('/student.html')); return c ? c.focus() : self.clients.openWindow(new URL('student.html', self.registration.scope).href); }));
+});
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET' || !e.request.url.startsWith(self.registration.scope)) return;
   e.respondWith(caches.open(NAME).then((c) => c.match(e.request, { ignoreSearch: true }).then((hit) => hit || fetch(e.request).then((r) => { if (r.ok && r.status === 200) c.put(e.request, r.clone()); return r; }))));

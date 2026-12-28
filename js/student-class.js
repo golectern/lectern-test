@@ -11,8 +11,8 @@
   const link = (u) => (u ? '<p><a href="' + esc(u) + '" target="_blank" rel="noopener noreferrer" dir="ltr">' + esc(u.replace(/^https?:\/\//, '').slice(0, 70)) + '</a></p>' : '');
 
   // ---------- the home page: one list, or collections ----------
-  const ICO = { quiz: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13l2 2 4-4"/>', tasks: '<path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/>', news: '<path d="M4 10v4h3l8 4V6L7 10zM18.5 9.5a4 4 0 0 1 0 5"/>', private: '<path d="M4 6h16v11H9l-5 4z"/>', live: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>', marks: '<path d="M5 20V10M12 20V4M19 20v-7"/>', att: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4M16 3v4M8.5 13.5l2.5 2.5 4.5-5"/>' };
-  const NAME = { quiz: 'Quizzes', tasks: 'Assignments', news: 'Announcements', private: 'Messages', live: 'Live class', marks: 'Marks', att: 'Attendance' };
+  const ICO = { quiz: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13l2 2 4-4"/>', tasks: '<path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/>', news: '<path d="M4 10v4h3l8 4V6L7 10zM18.5 9.5a4 4 0 0 1 0 5"/>', private: '<path d="M4 6h16v11H9l-5 4z"/>', live: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>', marks: '<path d="M5 20V10M12 20V4M19 20v-7"/>', bell: '<path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/>', att: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4M16 3v4M8.5 13.5l2.5 2.5 4.5-5"/>' };
+  const NAME = { quiz: 'Quizzes', tasks: 'Assignments', news: 'Announcements', private: 'Messages', live: 'Live class', marks: 'Marks', att: 'Attendance', bell: 'Notifications' };
   const chip = (k) => '<span class="stu-chip k-' + k + '"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true">' + ICO[k] + '</svg></span>', pill = (s) => (s ? '<span class="pill ' + s[0] + '">' + s[1] + '</span>' : '');
   const EMPTY = { notices: [], tasks: [], attendance: [] }; let failed = false;
   let view = get('lectern-stu-view') === 'tiles' ? 'tiles' : 'list', sec = '';
@@ -43,12 +43,12 @@
   const group = (h, l) => (l.length ? '<h3 class="stu-lab">' + h + '</h3><div class="card stu-list">' + l.map(row).join('') + '</div>' : '');
   function drawMain() {
     heading();
-    const all = rows(), has = { marks: !!$('myMarks').innerHTML, att: (K || EMPTY).attendance.length > 0 }, extra = ['live', 'marks', 'att'].filter((k) => has[k] !== false);
+    const all = rows(), has = { marks: !!$('myMarks').innerHTML, att: (K || EMPTY).attendance.length > 0, bell: P.state() !== 'none' }, extra = ['live', 'marks', 'att', 'bell'].filter((k) => has[k] !== false);
     if (view === 'list') {
       const todo = all.filter((r) => r.todo), rest = all.filter((r) => !r.todo);
-      $('cwAll').innerHTML = (todo.length ? group('To do now', todo) : !K ? '' : '<div class="card stu-calm"><p>You have nothing to do now.</p></div>') + group('Everything else', rest) + group('More', extra.map((k) => ({ k, go: k, name: NAME[k] })));
+      $('cwAll').innerHTML = (todo.length ? group('To do now', todo) : !K ? '' : '<div class="card stu-calm"><p>You have nothing to do now.</p></div>') + group('Everything else', rest) + group('More', extra.map((k) => ({ k, go: k, name: NAME[k], pill: k !== 'bell' ? null : P.state() === 'on' ? ['ok', 'On'] : ['', 'Off'] })));
     } else {
-      $('cwAll').innerHTML = '<div class="stu-tiles">' + ['quiz', 'tasks', 'news', 'private'].concat(extra).map((k) => { const l = all.filter((r) => r.k === k), n = l.filter((r) => r.todo).length; return '<button type="button" class="card stu-tile" data-go="' + k + '">' + chip(k) + (n ? '<span class="stu-num">' + n + '</span>' : '') + '<b>' + NAME[k] + '</b><small class="muted">' + (extra.includes(k) ? 'Open' : n ? (k === 'news' || k === 'private' ? 'New' : 'To do') : l.length ? 'Up to date' : 'Nothing here yet.') + '</small></button>'; }).join('') + '</div>';
+      $('cwAll').innerHTML = '<div class="stu-tiles">' + ['quiz', 'tasks', 'news', 'private'].concat(extra).map((k) => { const l = all.filter((r) => r.k === k), n = l.filter((r) => r.todo).length; return '<button type="button" class="card stu-tile" data-go="' + k + '">' + chip(k) + (n ? '<span class="stu-num">' + n + '</span>' : '') + '<b>' + NAME[k] + '</b><small class="muted">' + (k === 'bell' ? (P.state() === 'on' ? 'On' : 'Off') : extra.includes(k) ? 'Open' : n ? (k === 'news' || k === 'private' ? 'New' : 'To do') : l.length ? 'Up to date' : 'Nothing here yet.') + '</small></button>'; }).join('') + '</div>';
     }
     if (!K) $('cwAll').insertAdjacentHTML('afterbegin', '<p class="muted" role="status">' + (failed ? 'The connection is busy or lost. Please try again.' : 'Loading…') + '</p>');
     document.querySelectorAll('[data-view]').forEach((b) => { b.classList.toggle('on', b.dataset.view === view); b.setAttribute('aria-pressed', b.dataset.view === view); });
@@ -63,8 +63,27 @@
     document.querySelectorAll('[data-sec]').forEach((e) => { e.hidden = e.dataset.sec !== sec; });
     $('cwMain').hidden = !!sec; $('cwBack').hidden = !sec; $('btnTheme').hidden = !!sec;
   }
+  // ---------- notifications, and the live class that is open now ----------
+  const P = window.LecternPush, WHAT = 'You get a notification about new messages, assignments, quizzes and results. Private messages are not shown in it.';
+  function bell() {
+    const s = P.state(), first = s === 'off' && !get('lx_push_no') && !sec;
+    $('cwBell').innerHTML = '<h2>Notifications</h2><div class="card"><p>' + (s === 'blocked' ? 'Notifications are blocked on this phone. Allow them for Lectern in the settings of your phone, then open Lectern again.' : WHAT) + '</p>' + (s === 'blocked' ? '' : '<button type="button" class="btn' + (s === 'on' ? ' ghost' : '') + '" data-bell="' + (s === 'on' ? 'off' : 'on') + '">' + (s === 'on' ? 'Turn off' : 'Turn on') + '</button>') + '<div class="err" role="alert"></div></div>';
+    const a = $('cwAsk'); if (a) a.remove();
+    if (first && K) $('cwAll').insertAdjacentHTML('beforebegin', '<div class="card stu-ask" id="cwAsk"><h3>Turn on notifications?</h3><p class="muted">' + WHAT + '</p><div class="row"><button type="button" class="btn sm" data-bell="on">Turn on</button><button type="button" class="btn ghost sm" data-bell="no">Not now</button></div><div class="err" role="alert"></div></div>');
+    document.querySelectorAll('[data-bell]').forEach((b) => { b.onclick = async () => {
+      const v = b.dataset.bell, err = b.closest('.card').querySelector('.err'); if (v === 'no') { put('lx_push_no', '1'); return bell(); }
+      const was = b.textContent; b.disabled = true; b.textContent = 'Loading…'; err.textContent = ''; const slow = setTimeout(() => { if (b.isConnected) err.textContent = 'This can take a minute. Keep Lectern open.'; }, 6000);
+      try { if (v === 'on') { if (await P.on(H.call, H.token)) H.toast('Notifications are on'); } else { await P.off(H.call, H.token()); put('lx_push_no', '1'); } drawMain(); bell(); }
+      catch (e) { b.disabled = false; b.textContent = was; if (!H.sessionError(e)) err.textContent = e.message || e; } finally { clearTimeout(slow); }
+    }; });
+  }
+  function liveCard() {
+    const l = K && K.live; $('cwLive').innerHTML = !l ? '' : '<div class="card stu-in stu-live"><h2>Live class is open</h2>' + (l.course ? '<p class="own muted" dir="auto">' + esc(l.course) + '</p>' : '') + '<button type="button" class="btn" id="liveGo">Join now</button></div>';
+    if (l) $('liveGo').onclick = () => { put('lectern-last-class', l.code); location.href = 'live/index.html#/join?s=' + encodeURIComponent(l.code); };
+  }
   function draw() {
     if (!K) return;
+    liveCard(); bell();
     const c = K.checkin, unread = K.notices.filter((n) => !n.read), part = (one) => K.notices.filter((n) => n.one === one).map(noteCard).join('') || none;
     $('cwIn').innerHTML = !c ? '' : c.done ? '<div class="card stu-in"><h2>You are checked in</h2><p class="own muted" dir="auto">' + esc(c.course) + '</p></div>'
       : '<form class="card stu-in" id="inForm"><h2>Attendance is open</h2><p class="own muted" dir="auto">' + esc(c.course) + '</p>' + (c.code ? '<label for="inCode">Type the code on the class screen</label><input type="text" id="inCode" dir="ltr" inputmode="numeric" autocomplete="off" maxlength="4" required>' : '') + '<button class="btn" id="inGo">I am here</button><div class="err" id="inErr" role="alert"></div></form>';
@@ -80,7 +99,7 @@
   }
   async function refresh() {
     const typed = $('inCode') && $('inCode').value, had = $('inCode') === document.activeElement;
-    K = await H.call('studentClass', H.token()); stamp = K.stamp; draw();
+    K = await H.call('studentClass', H.token()); stamp = K.stamp; if (K.live) K.live.end = Date.now() + K.live.left; draw();
     if ($('inCode') && typed) $('inCode').value = typed; if ($('inCode') && had) $('inCode').focus();
     if (code && K.checkin && !K.checkin.done) { const c = code; code = ''; await checkin(c); }
   }
@@ -164,15 +183,15 @@
   async function look() {
     clearTimeout(timer); timer = setTimeout(look, 40000);
     if (!H || !H.token() || document.hidden || $('v-home').classList.contains('hidden') || !$('overlay').classList.contains('hidden')) return;
-    try { const s = await H.call('studentPing', H.token()); if (s !== stamp || (K && K.checkin && K.checkin.until < Date.now())) await refresh(); } catch (e) { H.sessionError(e); }
+    try { const s = await H.call('studentPing', H.token()); if (s !== stamp || (K && ((K.checkin && K.checkin.until < Date.now()) || (K.live && K.live.end < Date.now())))) await refresh(); } catch (e) { H.sessionError(e); }
   }
   document.addEventListener('visibilitychange', () => { if (!document.hidden && K) look(); });
   function fromLink() { const m = /[#&]in=(\d{4})/.exec(location.hash); if (m) { code = m[1]; history.replaceState(null, '', location.pathname + location.search); } return !!m; }
   fromLink(); addEventListener('hashchange', () => { if (fromLink() && H && H.token()) { H.show('v-home'); refresh().catch(() => {}); } });
   window.LecternStudentClass = {
-    init(host) { H = host; document.querySelectorAll('[data-view]').forEach((b) => { b.onclick = () => { view = b.dataset.view; put('lectern-stu-view', view); drawMain(); }; }); $('cwBack').onclick = () => { sec = ''; draw(); scrollTo(0, 0); }; },
+    init(host) { H = host; if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('message', (e) => { if (e.data && e.data.lectern === 'new' && H.token() && !$('v-home').classList.contains('hidden') && $('overlay').classList.contains('hidden')) H.reload(); }); document.querySelectorAll('[data-view]').forEach((b) => { b.onclick = () => { view = b.dataset.view; put('lectern-stu-view', view); drawMain(); }; }); $('cwBack').onclick = () => { sec = ''; draw(); scrollTo(0, 0); }; },
     redraw() { drawMain(); place(); },
-    async home() { failed = false; try { await refresh(); } catch (e) { if (!H.sessionError(e) && !K) { failed = true; drawMain(); } } clearTimeout(timer); timer = setTimeout(look, 40000); },
-    clear() { K = null; sec = ''; place(); code = ''; clearTimeout(timer); ['cwIn', 'cwAll', 'cwNews', 'cwPriv', 'cwTasks', 'cwAtt', 'v-note'].forEach((i) => { $(i).innerHTML = ''; }); try { if (navigator.clearAppBadge) navigator.clearAppBadge().catch(() => {}); } catch (e) { /* no badges here */ } },
+    async home() { failed = false; P.keep(H.call, H.token(), H.sid()).then((now) => { if (now && K) { drawMain(); bell(); } }); try { await refresh(); } catch (e) { if (!H.sessionError(e) && !K) { failed = true; drawMain(); } } clearTimeout(timer); timer = setTimeout(look, 40000); },
+    clear() { K = null; if ($('cwAsk')) $('cwAsk').remove(); sec = ''; place(); code = ''; clearTimeout(timer); ['cwLive', 'cwBell', 'cwIn', 'cwAll', 'cwNews', 'cwPriv', 'cwTasks', 'cwAtt', 'v-note'].forEach((i) => { $(i).innerHTML = ''; }); try { if (navigator.clearAppBadge) navigator.clearAppBadge().catch(() => {}); } catch (e) { /* no badges here */ } },
   };
 })();

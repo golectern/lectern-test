@@ -183,6 +183,7 @@
   </div>
   <div class="wrap">
     <div class="install" id="inst" hidden></div>
+    <div class="stu-sec" id="cwLive"></div>
     <div class="stu-sec" id="cwIn"></div>
     <div id="cwMain">
       <div class="stu-head"><h2 id="stuHead">&nbsp;</h2><div class="stu-view" role="group" aria-label="Arrange this page"><button type="button" data-view="list" title="One list" aria-label="One list"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg></button><button type="button" data-view="tiles" title="Collections" aria-label="Collections"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></svg></button></div></div>
@@ -196,6 +197,7 @@
     <div class="stu-sec" data-sec="live" hidden><div class="card joincard"><h2>Live class</h2><p class="muted">Type the code on the screen, or scan the QR code with your camera.</p><form class="row jf"><input type="text" class="jc" aria-label="Class code" maxlength="8" autocomplete="off" autocapitalize="characters" style="flex:1;width:auto;min-width:120px" required><button class="btn">Join</button></form></div></div>
     <div class="stu-sec" data-sec="marks" hidden><h2>Marks</h2><div id="myMarks"></div></div>
     <div class="stu-sec" data-sec="att" id="cwAtt" hidden></div>
+    <div class="stu-sec" data-sec="bell" id="cwBell" hidden></div>
   </div>
 </section>
 
@@ -282,6 +284,7 @@
 <script>window.LecternStudent = true;</script>
 <script src="js/bridge.js"></script>
 <script src="js/install.js"></script>
+<script src="js/push.js"></script>
 <script src="js/student-class.js"></script>
 <script>
 (function () {
@@ -355,13 +358,13 @@
     }).catch(function (e) { $('loginErr').textContent = e; }).then(function () { busy(b, false); });
   };
   $('scode').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('btnLogin').click(); });
-  $('btnLogout').onclick = function () { try { localStorage.removeItem('myhub:me'); } catch (e) {} remember(false); S.token = null; store('lx_t', null); $('myMarks').innerHTML = ''; window.LecternStudentClass.clear(); show('v-login'); };
+  $('btnLogout').onclick = function () { if (S.token) window.LecternPush.leave(call, S.token); try { localStorage.removeItem('myhub:me'); } catch (e) {} remember(false); S.token = null; store('lx_t', null); $('myMarks').innerHTML = ''; window.LecternStudentClass.clear(); show('v-login'); };
   $('btnRefresh').onclick = function () { loadHome(); };
   $('btnDoneHome').onclick = function () { loadHome(); };
   $('btnResBack').onclick = function () { show('v-home'); };
   $('btnIntroBack').onclick = function () { show('v-home'); };
 
-  window.LecternStudentClass.init({ call: call, token: function () { return S.token; }, modal: modal, closeModal: closeModal, toast: toast, sessionError: sessionError, show: show, quizzes: function () { return S.home ? S.home.quizzes : []; }, when: when });
+  window.LecternStudentClass.init({ call: call, token: function () { return S.token; }, sid: function () { return S.id; }, modal: modal, closeModal: closeModal, toast: toast, sessionError: sessionError, show: show, quizzes: function () { return S.home ? S.home.quizzes : []; }, reload: function () { return loadHome(); }, when: when });
   function loadHome() {
     return call('studentHome', S.token).then(function (h) {
       S.home = h; S.name = h.name; S.id = h.id;

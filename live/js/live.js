@@ -9,7 +9,7 @@
   H.live = {};
   H.live.TILE = TILE; H.live.SHAPES = SHAPES;
 
-  H.live.create = function ({ net, wrap, lesson, getCode, onChange }) {
+  H.live.create = function ({ net, wrap, lesson, getCode, onChange, onStart }) {
     const P = {};              // participants by pid
     const kicked = new Set();  // pids removed by the teacher this session
     let roomLocked = false;
@@ -139,7 +139,7 @@
       if (run.teams < 2) run.teams = 0;
       else named().sort((a, b) => a.joinedAt - b.joinedAt).forEach((p, i) => { p.team = i % run.teams; });
       stageMode = 'quiz';
-      changed();
+      changed(); if (onStart) onStart();
     }
     function nextQ() {
       if (!run) return;

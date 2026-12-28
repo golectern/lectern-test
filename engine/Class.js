@@ -404,10 +404,24 @@ function teacherShareAttendance(token, course, data) {
   stamp_(); return { ok: true };
 }
 
+// ── "Join now": the live class that is open at this moment ──
+const LIVE_MS = 10 * 60000;                 // the teacher's page renews it every few minutes, so a closed computer ends it
+function live_() { const l = parse_(PropertiesService.getScriptProperties().getProperty('cw:live'), null); return l && l.until > Date.now() ? l : null; }
+/** x: { course (or '*'), code, key }. An empty code closes it, but only for the page that opened it. */
+function teacherSetLive(token, x) {
+  teacherAuth_(token); x = x || {};
+  const p = PropertiesService.getScriptProperties(), old = live_(), code = str_(x.code).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8), course = str_(x.course).toUpperCase() || '*', key = str_(x.key).slice(0, 40);
+  if (!code) { if (old && old.key === key) { p.deleteProperty('cw:live'); stamp_(); } return { ok: true }; }
+  p.setProperty('cw:live', JSON.stringify({ code: code, course: course, key: key, until: Date.now() + LIVE_MS }));
+  if (!old || old.code !== code || old.course !== course) stamp_();
+  return { ok: true };
+}
+function liveFor_(places) { const l = live_(), p = l && placeFor_(places, { Course: l.course, Group: 'ALL' }); return p ? { code: l.code, course: l.course === '*' ? '' : p.name, left: l.until - Date.now() } : null; }
+
 // ── The student's home page ──
 function studentPing(token) { studentAuth_(token); return PropertiesService.getScriptProperties().getProperty('cw:stamp') || '0'; }
 function studentClass(token) {
   const auth = studentAuth_(token), places = places_(auth), p = PropertiesService.getScriptProperties();
-  return { stamp: p.getProperty('cw:stamp') || '0', courses: places.map(function (x) { return { id: x.course, name: x.name }; }), notices: noticesFor_(auth, places), tasks: tasksFor_(auth, places), checkin: checkinFor_(auth, places),
+  return { stamp: p.getProperty('cw:stamp') || '0', courses: places.map(function (x) { return { id: x.course, name: x.name }; }), notices: noticesFor_(auth, places), tasks: tasksFor_(auth, places), checkin: checkinFor_(auth, places), live: liveFor_(places),
     attendance: places.map(function (x) { const a = parse_(p.getProperty('cw:att:' + x.course), {})[auth.sid.toUpperCase()]; return a ? { course: x.name, v: a } : null; }).filter(Boolean) };
 }
