@@ -666,3 +666,7 @@ body:has(.toolbar) #toasts { top: 64px; bottom: auto; }
 @media (pointer: coarse) {
   .btn.sm, .rail-util-btn, select.filter, input.filter, select.qsel { min-height: 44px; }
 }
+.aud-back { flex: none; min-width: 40px; min-height: 40px; padding: 0 !important; display: inline-flex !important; align-items: center; justify-content: center; font-size: 22px !important; text-decoration: none !important; }
+.code-big { white-space: nowrap; display: inline-block; }
+@media (max-width: 520px) { .aud-back + .aud-brand .aud-logo { display: none; } .aud-back + .aud-brand .dot { flex: none; } }
+@media (max-width: 520px) { .aud-back ~ .aud-team { margin-left: auto; } .aud-head:has(.aud-team) .aud-name { display: none; } .aud-head:has(.aud-team) .aud-brand { flex: none; } }

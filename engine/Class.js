@@ -408,6 +408,6 @@ function teacherShareAttendance(token, course, data) {
 function studentPing(token) { studentAuth_(token); return PropertiesService.getScriptProperties().getProperty('cw:stamp') || '0'; }
 function studentClass(token) {
   const auth = studentAuth_(token), places = places_(auth), p = PropertiesService.getScriptProperties();
-  return { stamp: p.getProperty('cw:stamp') || '0', notices: noticesFor_(auth, places), tasks: tasksFor_(auth, places), checkin: checkinFor_(auth, places),
+  return { stamp: p.getProperty('cw:stamp') || '0', courses: places.map(function (x) { return { id: x.course, name: x.name }; }), notices: noticesFor_(auth, places), tasks: tasksFor_(auth, places), checkin: checkinFor_(auth, places),
     attendance: places.map(function (x) { const a = parse_(p.getProperty('cw:att:' + x.course), {})[auth.sid.toUpperCase()]; return a ? { course: x.name, v: a } : null; }).filter(Boolean) };
 }

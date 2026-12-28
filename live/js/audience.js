@@ -45,7 +45,9 @@
 
     function renderHead() {
       head.innerHTML = '';
+      const inExam = st && st.quiz && st.quiz.exam && st.quiz.phase !== 'done';   // no easy way out during an exam
       head.append(
+        inExam ? null : h('a.btn.ghost.sm.a11y-btn.aud-back', { href: '../student.html', title: H.lang === 'ku' ? 'گەڕانەوە' : 'Back to the student page', 'aria-label': H.lang === 'ku' ? 'گەڕانەوە' : 'Back to the student page' }, '‹'),
         h('div.aud-brand', h('img.aud-logo', { src: '../icons/lectern-l.svg', alt: '' }), h('span.aud-name', h('b', 'Lectern'), st && st.cls ? h('small', { dir: 'auto' }, st.cls) : null), h('span.dot.' + status)),
         st && st.you && st.you.team ? h('span.aud-team', st.you.team) : null,
         me.name ? h('button.aud-me', { on: { click: editMe } }, (me.emoji || H.emojiFor(pid)) + ' ' + me.name + (st && st.you && st.you.score ? ' · ' + st.you.score + ' ' + t('pts') : '')) : null,

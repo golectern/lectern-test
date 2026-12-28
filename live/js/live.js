@@ -605,7 +605,7 @@
         run.phase !== 'q' ? b('Close', endQuiz, 'primary') : b('Cancel', endQuiz, 'ghost'));
       return h('div.quiz-bar',
         h('span.qb-info', run.phase === 'lobby' ? t('nJoined', { n: named().length }) : q ? `${t('question')} ${run.qi + 1}/${run.quiz.questions.length} · ${t('nAnswered', { n: q.type === 'ideas' ? (run.ideas[q.id] || []).length : A })}` : ''),
-        run.phase === 'lobby' ? b('▶ ' + t('beginQuiz'), nextQ, 'primary') : null,
+        run.phase === 'lobby' ? b('▶ ' + (run.quiz.id === 'z_act' ? 'Begin' : t('beginQuiz')), nextQ, 'primary') : null,
         run.phase === 'self' ? b('⏹ ' + t('collectNow'), async () => { if (await H.confirm(t('collectNow'), t('collectNowTxt'))) finish(); }, 'primary') : null,
         run.exam && run.phase === 'q' ? b('⏭ ' + t('nextQ'), reveal, 'primary') : null,
         !run.exam && run.phase === 'q' && q.type !== 'ideas' ? b('👁 ' + t('revealNow'), reveal, 'primary') : null,
@@ -619,7 +619,7 @@
         run.exam ? h('span.qb-info', '🔒 ' + t('examMode')) : b(run.confetti ? 'Confetti: on' : 'Confetti: off', () => { run.confetti = !run.confetti; changed(); }, 'ghost'),
         b('Options', openQuiz, 'ghost'),
         b('Slides', () => { stageMode = null; changed(); }, 'ghost'),
-        b('✕ ' + t('endQuiz'), async () => { if (await H.confirm(t('endQuiz'), t('endQuizTxt'))) endQuiz(); }, 'danger'));
+        b('✕ ' + (run.quiz.id === 'z_act' ? 'End' : t('endQuiz')), async () => { if (await H.confirm(t('endQuiz'), t('endQuizTxt'))) endQuiz(); }, 'danger'));
     }
     function quizView() {
       const q = curQ();

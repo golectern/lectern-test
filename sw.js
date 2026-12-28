@@ -1,5 +1,5 @@
 /* Keeps Lectern working without internet. The name changes whenever any file changes. */
-const NAME = 'lectern-class-e2fd10ba';
+const NAME = 'lectern-class-a02aef7f';
 const FILES = [
 "./",
 "activities.html",

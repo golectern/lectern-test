@@ -12,7 +12,7 @@
 
   // ---------- the home page: one list, or collections ----------
   const ICO = { quiz: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13l2 2 4-4"/>', tasks: '<path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/>', news: '<path d="M4 10v4h3l8 4V6L7 10zM18.5 9.5a4 4 0 0 1 0 5"/>', private: '<path d="M4 6h16v11H9l-5 4z"/>', live: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>', marks: '<path d="M5 20V10M12 20V4M19 20v-7"/>', att: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4M16 3v4M8.5 13.5l2.5 2.5 4.5-5"/>' };
-  const NAME = { quiz: 'Quizzes', tasks: 'Assignments', news: 'Announcements', private: 'Messages', live: 'Live class', marks: 'My marks', att: 'My attendance' };
+  const NAME = { quiz: 'Quizzes', tasks: 'Assignments', news: 'Announcements', private: 'Messages', live: 'Live class', marks: 'Marks', att: 'Attendance' };
   const chip = (k) => '<span class="stu-chip k-' + k + '"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true">' + ICO[k] + '</svg></span>', pill = (s) => (s ? '<span class="pill ' + s[0] + '">' + s[1] + '</span>' : '');
   const EMPTY = { notices: [], tasks: [], attendance: [] }; let failed = false;
   let view = get('lectern-stu-view') === 'tiles' ? 'tiles' : 'list', sec = '';
@@ -22,16 +22,27 @@
   const noteCard = (n) => '<button type="button" class="card stu-card' + (n.read ? '' : ' stu-new') + '" data-n="' + K.notices.indexOf(n) + '"><header>' + (n.read ? '' : '<span class="dot" role="img" aria-label="New"></span>') + '<h3' + (n.title && !n.answered ? ' class="own" dir="auto"' : '') + '>' + esc(noteName(n)) + '</h3></header>' +
     (n.text ? '<p class="own clip" dir="auto">' + esc(n.text) + '</p>' : '<p class="muted">Tap to read</p>') + '<p class="own muted">' + (n.course ? esc(n.course) + ' · ' : '') + when(n.at) + '</p></button>';
   const none = '<div class="card"><p class="muted" style="margin:0">Nothing here yet.</p></div>';
+  /** The course name on top of the page; its short code when the name is long or there are several courses. */
+  const courses = () => { const seen = {}; return ((K || {}).courses || []).filter((c) => !seen[c.id] && (seen[c.id] = 1)); };
+  const short = (c, max) => (c.name.length <= max || c.id.length > 12 ? c.name : c.id);
+  function heading() {
+    const l = courses(), h = $('stuHead'); h.classList.toggle('own', !!l.length); if (l.length) h.dir = 'auto'; else h.removeAttribute('dir');
+    h.textContent = l.length ? l.map((c) => short(c, l.length > 1 ? 10 : 22)).join(' · ') : K || failed ? 'Courses' : '\u00a0'; h.title = l.map((c) => c.name).join(' · ');
+  }
+  /** The course of one line: not needed when the student has only one, as it is already on top. */
+  const of = (name) => { const l = courses(); if (l.length === 1 && l[0].name === name) return ''; const c = l.find((x) => x.name === name); return c ? short(c, 22) : name || ''; };
+  const line = (...a) => a.filter(Boolean).join(' · ');
   function rows() {
     const out = [];
-    H.quizzes().forEach((q, i) => out.push({ k: 'quiz', go: 'q' + i, own: q.title, sub: q.course, pill: QUIZ[q.state], todo: q.state === 'available' || q.state === 'in_progress', at: 0 }));
-    (K || EMPTY).tasks.forEach((t, i) => { const s = taskState(t); out.push({ k: 'tasks', go: 't' + i, own: t.title, sub: (t.due && !t.work && !t.returned ? when(t.due) + ' · ' : '') + t.course, pill: s, todo: s[0] === 'warn', at: t.due || 0 }); });
-    (K || EMPTY).notices.forEach((n, i) => out.push({ k: n.one ? 'private' : 'news', go: 'n' + i, own: n.title && !n.answered ? n.title : '', name: noteName(n), sub: when(n.at) + (n.course ? ' · ' + n.course : ''), pill: n.read ? null : ['info', 'New'], todo: !n.read, at: n.at }));
+    H.quizzes().forEach((q, i) => out.push({ k: 'quiz', go: 'q' + i, own: q.title, sub: of(q.course), pill: QUIZ[q.state], todo: q.state === 'available' || q.state === 'in_progress', at: 0 }));
+    (K || EMPTY).tasks.forEach((t, i) => { const s = taskState(t); out.push({ k: 'tasks', go: 't' + i, own: t.title, sub: line(t.due && !t.work && !t.returned && when(t.due), of(t.course)), pill: s, todo: s[0] === 'warn', at: t.due || 0 }); });
+    (K || EMPTY).notices.forEach((n, i) => out.push({ k: n.one ? 'private' : 'news', go: 'n' + i, own: n.title && !n.answered ? n.title : '', name: noteName(n), sub: line(when(n.at), of(n.course)), pill: n.read ? null : ['info', 'New'], todo: !n.read, at: n.at }));
     return out;
   }
   const row = (r) => '<button type="button" class="stu-row" data-go="' + r.go + '">' + chip(r.k) + '<span class="tx"><b' + (r.own ? ' class="own" dir="auto"' : '') + '>' + esc(r.own || r.name) + '</b>' + (r.sub ? '<small class="own muted" dir="auto">' + esc(r.sub) + '</small>' : '') + '</span>' + pill(r.pill) + '</button>';
   const group = (h, l) => (l.length ? '<h3 class="stu-lab">' + h + '</h3><div class="card stu-list">' + l.map(row).join('') + '</div>' : '');
   function drawMain() {
+    heading();
     const all = rows(), has = { marks: !!$('myMarks').innerHTML, att: (K || EMPTY).attendance.length > 0 }, extra = ['live', 'marks', 'att'].filter((k) => has[k] !== false);
     if (view === 'list') {
       const todo = all.filter((r) => r.todo), rest = all.filter((r) => !r.todo);
@@ -60,7 +71,7 @@
     $('cwNews').innerHTML = '<h2>Announcements</h2>' + part(false); $('cwPriv').innerHTML = '<h2>Messages</h2>' + part(true);
     $('cwTasks').innerHTML = '<h2>Assignments</h2>' + (K.tasks.map((t, i) => { const s = taskState(t);
       return '<button type="button" class="card stu-card" data-t="' + i + '"><header><h3 class="own" dir="auto">' + esc(t.title) + '</h3>' + pill(s) + '</header><p class="own muted" dir="auto">' + esc(t.course) + '</p>' + (t.returned && t.mark !== null ? '<p><b class="own">' + t.mark + (t.outOf ? ' / ' + t.outOf : '') + '</b></p>' : t.due ? '<p class="muted">Send before <bdi class="own">' + when(t.due) + '</bdi></p>' : '') + '</button>'; }).join('') || none);
-    $('cwAtt').innerHTML = '<h2>My attendance</h2>' + (K.attendance.map((a) => { const [held, p, l, ab, e] = a.v; return '<div class="card"><div class="own muted" dir="auto">' + esc(a.course) + '</div><div class="att-nums" style="margin-top:8px"><div><b>' + p + '</b><span class="muted">Present</span></div><div><b>' + l + '</b><span class="muted">Late</span></div><div><b>' + ab + '</b><span class="muted">Absent</span></div><div><b>' + e + '</b><span class="muted">Excused</span></div></div><p class="muted" style="margin-top:8px">Absent <bdi class="own">' + (held ? Math.round(ab / held * 1000) / 10 : 0) + '%</bdi> of <bdi class="own">' + held + '</bdi> classes</p></div>'; }).join('') || none);
+    $('cwAtt').innerHTML = '<h2>Attendance</h2>' + (K.attendance.map((a) => { const [held, p, l, ab, e] = a.v; return '<div class="card"><div class="own muted" dir="auto">' + esc(a.course) + '</div><div class="att-nums" style="margin-top:8px"><div><b>' + p + '</b><span class="muted">Present</span></div><div><b>' + l + '</b><span class="muted">Late</span></div><div><b>' + ab + '</b><span class="muted">Absent</span></div><div><b>' + e + '</b><span class="muted">Excused</span></div></div><p class="muted" style="margin-top:8px">Absent <bdi class="own">' + (held ? Math.round(ab / held * 1000) / 10 : 0) + '%</bdi> of <bdi class="own">' + held + '</bdi> classes</p></div>'; }).join('') || none);
     document.querySelectorAll('[data-n]').forEach((b) => { b.onclick = () => openNote(K.notices[+b.dataset.n], b); });
     document.querySelectorAll('[data-t]').forEach((b) => { b.onclick = () => openTask(K.tasks[+b.dataset.t]); });
     if ($('inForm')) $('inForm').onsubmit = (e) => { e.preventDefault(); checkin($('inCode') ? $('inCode').value : ''); };
@@ -89,7 +100,7 @@
         $('nTalk').innerHTML = (c.length ? '<h2>Class comments</h2>' + talkHtml(c) : '') + (p.length ? '<h2>' + (m.one ? 'Replies' : 'Only you and your teacher') + '</h2>' + talkHtml(p) : ''); };
       $('v-note').innerHTML = '<div class="nt"><header><h1>' + (m.one ? 'Private message' : 'Announcement') + '</h1><button type="button" class="btn ghost sm" id="nOk">Close</button></header><div class="nt-body' + (m.one && !m.replies && !m.talk.length ? ' mid' : '') + '">' +
         (m.title ? '<h2 class="own" dir="auto">' + esc(m.title) + '</h2>' : '') + (m.text ? '<p class="own stu-msg" dir="auto">' + esc(m.text) + '</p>' : '') + link(m.link) + (m.vanish === 'day' ? '<p class="muted">This message disappears after one day.</p>' : '') + '<div id="nTalk"></div></div>' +
-        (m.replies ? '<form id="nForm">' + (both ? '<div class="nt-who" role="group" aria-label="Who can see it"><button type="button" data-who="private">Only my teacher</button><button type="button" data-who="class">Whole class</button></div>' : '<p class="muted">' + (kind === 'class' ? 'Your class can see your comment.' : 'Only your teacher can see your reply.') + '</p>') +
+        (m.replies ? '<form id="nForm">' + (both ? '<div class="nt-who" role="group" aria-label="Who can see it"><button type="button" data-who="private">Teacher only</button><button type="button" data-who="class">Whole class</button></div>' : '<p class="muted">' + (kind === 'class' ? 'Your class can see your comment.' : 'Only your teacher can see your reply.') + '</p>') +
           '<div class="nt-send"><textarea id="nText" class="own" dir="auto" rows="2" maxlength="1500" aria-label="Write a reply"></textarea><button class="btn" id="nSend">Send</button></div><div class="err" id="nErr" role="alert"></div></form>' : '') + '</div>';
       lists(); n.read = true; n.answered = false; H.show('v-note'); $('nOk').focus({ preventScroll: true });
       $('nOk').onclick = () => { $('v-note').innerHTML = ''; if (m.vanish === 'read') K.notices = K.notices.filter((x) => x !== n); H.show('v-home'); draw(); };
@@ -115,7 +126,7 @@
       (shut ? (w ? (w.text ? '<p class="own stu-msg" dir="auto">' + esc(w.text) + '</p>' : '') + link(w.link) + '<div class="stu-files" id="tFiles"></div>' : '<p class="muted">' + (t.returned ? 'You did not send this assignment.' : 'The time for this assignment is over.') + '</p>')
         : '<label class="fld" for="tText">Write your answer here</label><textarea id="tText" class="own" dir="auto" rows="7">' + esc(draft !== null ? draft : w ? w.text : '') + '</textarea><label class="fld" for="tLink">Or add a link</label><input type="text" id="tLink" class="own" dir="ltr" inputmode="url" value="' + esc(w ? w.link : '') + '">' +
           (t.files ? '<div class="stu-files" id="tFiles"></div><button type="button" class="btn ghost" id="tAdd">Add a file or photo</button><input type="file" id="tFile" accept="' + OK + '" multiple hidden>' : '') + (t.due && Date.now() > t.due ? '<p class="muted" style="margin-top:10px">The time is over. Your work will be marked as late.</p>' : '') +
-          '<div class="err" id="tErr" role="alert"></div><button class="btn block" id="tSend">' + (w ? 'Send again' : 'Send to my teacher') + '</button>' + (w ? '<p class="muted" style="margin-top:8px">Your new version replaces the old one.</p>' : '')) + '</div>';
+          '<div class="err" id="tErr" role="alert"></div><button class="btn block" id="tSend">' + (w ? 'Send again' : 'Send to the teacher') + '</button>' + (w ? '<p class="muted" style="margin-top:8px">Your new version replaces the old one.</p>' : '')) + '</div>';
     H.show('v-task'); $('tBack').onclick = () => { if (sending) return; H.show('v-home'); refresh().catch(() => {}); }; list(shut);
     if (shut) return;
     $('tText').oninput = () => put('lx_w_' + t.id, $('tText').value);
