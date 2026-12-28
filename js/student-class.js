@@ -14,6 +14,7 @@
   const ICO = { quiz: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13l2 2 4-4"/>', tasks: '<path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/>', news: '<path d="M4 10v4h3l8 4V6L7 10zM18.5 9.5a4 4 0 0 1 0 5"/>', private: '<path d="M4 6h16v11H9l-5 4z"/>', live: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>', marks: '<path d="M5 20V10M12 20V4M19 20v-7"/>', att: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4M16 3v4M8.5 13.5l2.5 2.5 4.5-5"/>' };
   const NAME = { quiz: 'Quizzes', tasks: 'Assignments', news: 'Announcements', private: 'Messages', live: 'Live class', marks: 'My marks', att: 'My attendance' };
   const chip = (k) => '<span class="stu-chip k-' + k + '"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true">' + ICO[k] + '</svg></span>', pill = (s) => (s ? '<span class="pill ' + s[0] + '">' + s[1] + '</span>' : '');
+  const EMPTY = { notices: [], tasks: [], attendance: [] }; let failed = false;
   let view = get('lectern-stu-view') === 'tiles' ? 'tiles' : 'list', sec = '';
   const taskState = (t) => { const over = t.due && Date.now() > t.due; return t.returned ? ['ok', 'Returned'] : t.work ? ['info', 'Sent'] : over && !t.late ? ['bad', 'Closed'] : over ? ['warn', 'Late'] : ['warn', 'To do']; };
   const noteName = (n) => (n.answered ? 'Your teacher answered' : n.title || (n.one ? (n.read ? 'Private message' : 'New private message') : n.vanish && !n.read ? 'New message' : 'Announcement'));
@@ -24,25 +25,26 @@
   function rows() {
     const out = [];
     H.quizzes().forEach((q, i) => out.push({ k: 'quiz', go: 'q' + i, own: q.title, sub: q.course, pill: QUIZ[q.state], todo: q.state === 'available' || q.state === 'in_progress', at: 0 }));
-    K.tasks.forEach((t, i) => { const s = taskState(t); out.push({ k: 'tasks', go: 't' + i, own: t.title, sub: (t.due && !t.work && !t.returned ? when(t.due) + ' · ' : '') + t.course, pill: s, todo: s[0] === 'warn', at: t.due || 0 }); });
-    K.notices.forEach((n, i) => out.push({ k: n.one ? 'private' : 'news', go: 'n' + i, own: n.title && !n.answered ? n.title : '', name: noteName(n), sub: when(n.at) + (n.course ? ' · ' + n.course : ''), pill: n.read ? null : ['info', 'New'], todo: !n.read, at: n.at }));
+    (K || EMPTY).tasks.forEach((t, i) => { const s = taskState(t); out.push({ k: 'tasks', go: 't' + i, own: t.title, sub: (t.due && !t.work && !t.returned ? when(t.due) + ' · ' : '') + t.course, pill: s, todo: s[0] === 'warn', at: t.due || 0 }); });
+    (K || EMPTY).notices.forEach((n, i) => out.push({ k: n.one ? 'private' : 'news', go: 'n' + i, own: n.title && !n.answered ? n.title : '', name: noteName(n), sub: when(n.at) + (n.course ? ' · ' + n.course : ''), pill: n.read ? null : ['info', 'New'], todo: !n.read, at: n.at }));
     return out;
   }
   const row = (r) => '<button type="button" class="stu-row" data-go="' + r.go + '">' + chip(r.k) + '<span class="tx"><b' + (r.own ? ' class="own" dir="auto"' : '') + '>' + esc(r.own || r.name) + '</b>' + (r.sub ? '<small class="own muted" dir="auto">' + esc(r.sub) + '</small>' : '') + '</span>' + pill(r.pill) + '</button>';
   const group = (h, l) => (l.length ? '<h3 class="stu-lab">' + h + '</h3><div class="card stu-list">' + l.map(row).join('') + '</div>' : '');
   function drawMain() {
-    const all = rows(), has = { marks: !!$('myMarks').innerHTML, att: K.attendance.length > 0 }, extra = ['live', 'marks', 'att'].filter((k) => has[k] !== false);
+    const all = rows(), has = { marks: !!$('myMarks').innerHTML, att: (K || EMPTY).attendance.length > 0 }, extra = ['live', 'marks', 'att'].filter((k) => has[k] !== false);
     if (view === 'list') {
       const todo = all.filter((r) => r.todo), rest = all.filter((r) => !r.todo);
-      $('cwAll').innerHTML = (todo.length ? group('To do now', todo) : '<div class="card stu-calm"><p>You have nothing to do now.</p></div>') + group('Everything else', rest) + group('More', extra.map((k) => ({ k, go: k, name: NAME[k] })));
+      $('cwAll').innerHTML = (todo.length ? group('To do now', todo) : !K ? '' : '<div class="card stu-calm"><p>You have nothing to do now.</p></div>') + group('Everything else', rest) + group('More', extra.map((k) => ({ k, go: k, name: NAME[k] })));
     } else {
       $('cwAll').innerHTML = '<div class="stu-tiles">' + ['quiz', 'tasks', 'news', 'private'].concat(extra).map((k) => { const l = all.filter((r) => r.k === k), n = l.filter((r) => r.todo).length; return '<button type="button" class="card stu-tile" data-go="' + k + '">' + chip(k) + (n ? '<span class="stu-num">' + n + '</span>' : '') + '<b>' + NAME[k] + '</b><small class="muted">' + (extra.includes(k) ? 'Open' : n ? (k === 'news' || k === 'private' ? 'New' : 'To do') : l.length ? 'Up to date' : 'Nothing here yet.') + '</small></button>'; }).join('') + '</div>';
     }
+    if (!K) $('cwAll').insertAdjacentHTML('afterbegin', '<p class="muted" role="status">' + (failed ? 'The connection is busy or lost. Please try again.' : 'Loading…') + '</p>');
     document.querySelectorAll('[data-view]').forEach((b) => { b.classList.toggle('on', b.dataset.view === view); b.setAttribute('aria-pressed', b.dataset.view === view); });
     $('cwAll').querySelectorAll('[data-go]').forEach((b) => { b.onclick = () => go(b.dataset.go, b); });
   }
   function go(k, b) {
-    if (NAME[k]) { sec = k; place(); scrollTo(0, 0); return; }
+    if (NAME[k]) { if (!K && /^(tasks|news|private)$/.test(k)) return; sec = k; place(); scrollTo(0, 0); return; }
     const i = +k.slice(1); if (k[0] === 'n') openNote(K.notices[i], b); else if (k[0] === 't') openTask(K.tasks[i]);
     else { const q = $('quizList').querySelector('button[data-i="' + i + '"]'); if (q) q.click(); else go('quiz'); }
   }
@@ -158,8 +160,8 @@
   fromLink(); addEventListener('hashchange', () => { if (fromLink() && H && H.token()) { H.show('v-home'); refresh().catch(() => {}); } });
   window.LecternStudentClass = {
     init(host) { H = host; document.querySelectorAll('[data-view]').forEach((b) => { b.onclick = () => { view = b.dataset.view; put('lectern-stu-view', view); drawMain(); }; }); $('cwBack').onclick = () => { sec = ''; draw(); scrollTo(0, 0); }; },
-    redraw() { if (K) drawMain(); },
-    async home() { try { await refresh(); } catch (e) { H.sessionError(e); } clearTimeout(timer); timer = setTimeout(look, 40000); },
+    redraw() { drawMain(); place(); },
+    async home() { failed = false; try { await refresh(); } catch (e) { if (!H.sessionError(e) && !K) { failed = true; drawMain(); } } clearTimeout(timer); timer = setTimeout(look, 40000); },
     clear() { K = null; sec = ''; place(); code = ''; clearTimeout(timer); ['cwIn', 'cwAll', 'cwNews', 'cwPriv', 'cwTasks', 'cwAtt', 'v-note'].forEach((i) => { $(i).innerHTML = ''; }); try { if (navigator.clearAppBadge) navigator.clearAppBadge().catch(() => {}); } catch (e) { /* no badges here */ } },
   };
 })();

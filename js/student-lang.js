@@ -35,7 +35,7 @@
   Object.assign(T, {
     'Keep me signed in on this phone': 'لەم مۆبایلەدا بە چاککراوەیی بمهێڵەرەوە',
     'My classes': 'پۆلەکانم', 'To do now': 'کارەکانی ئێستا', 'Announcements': 'ڕاگەیاندنەکان', 'My marks': 'نمرەکانم', 'Everything else': 'ئەوانی تر', 'More': 'زیاتر', 'You have nothing to do now.': 'ئێستا هیچ کارێکت نییە.', 'Nothing here yet.': 'هێشتا هیچ شتێک لێرە نییە.',
-    'New': 'نوێ', 'Open': 'کراوەیە', 'Soon': 'بەم زووانە', 'Result': 'ئەنجام', 'Up to date': 'هەمووی بینراوە', 'Your teacher answered': 'مامۆستاکەت وەڵامی دایەوە',
+    'New': 'نوێ', 'Loading…': 'بار دەبێت…', 'Open': 'کراوەیە', 'Soon': 'بەم زووانە', 'Result': 'ئەنجام', 'Up to date': 'هەمووی بینراوە', 'Your teacher answered': 'مامۆستاکەت وەڵامی دایەوە',
     'Replies': 'وەڵامەکان', 'Class comments': 'لێدوانەکانی پۆل', 'Only you and your teacher': 'تەنها تۆ و مامۆستاکەت', 'You': 'تۆ', 'Teacher': 'مامۆستا', 'Send': 'ناردن',
     'Only my teacher': 'تەنها مامۆستاکەم', 'Whole class': 'هەموو پۆلەکە', 'Your class can see your comment.': 'پۆلەکەت لێدوانەکەت دەبینێت.', 'Only your teacher can see your reply.': 'تەنها مامۆستاکەت وەڵامەکەت دەبینێت.',
     'Your teacher has closed the replies.': 'مامۆستاکەت وەڵامدانەوەی داخستووە.', 'Please wait a few minutes before you write again.': 'تکایە چەند خولەکێک چاوەڕێ بکە پێش ئەوەی دووبارە بنووسیت.',
