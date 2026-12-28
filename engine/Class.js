@@ -2,14 +2,15 @@
  *  Students only ever add rows, so a whole class can send at the same moment without waiting for one another. */
 
 const CLASS_SHEETS = {
-  Notices:     ['ID', 'Kind', 'Course', 'Group', 'SID', 'Title', 'Text', 'Link', 'At', 'Until', 'Vanish'],
+  Notices:     ['ID', 'Kind', 'Course', 'Group', 'SID', 'Title', 'Text', 'Link', 'At', 'Until', 'Vanish', 'Replies'],
   NoticeReads: ['ID', 'SID', 'At'],
+  NoticeTalk:  ['ID', 'SID', 'At', 'Kind', 'By', 'Text', 'CID'],
   Tasks:       ['ID', 'Course', 'Group', 'Title', 'Details', 'Link', 'DueAt', 'OutOf', 'Open', 'Late', 'Files', 'At'],
   TaskWork:    ['ID', 'SID', 'At', 'Text', 'Link', 'Files', 'Late'],
   TaskMarks:   ['ID', 'SID', 'Mark', 'Comment', 'Returned', 'At'],
   CheckIns:    ['ID', 'SID', 'At', 'Device']
 };
-const CHECKIN_SLOT = 15000;                 // the code on the screen changes every 15 seconds
+const CHECKIN_SLOT = 60000;                 // the code on the screen changes every minute
 const FILE_MB = 10, FILE_MAX = 5;           // for each file; files in one submission
 const FILE_OK = /\.(pdf|docx?|pptx?|xlsx?|odt|odp|ods|rtf|txt|csv|jpe?g|png|gif|webp|heic|mp3|m4a|wav|ogg|aac|amr|mp4|mov|3gp|webm|zip)$/i;
 
@@ -21,6 +22,9 @@ function tb_(name, make) {
     const s = ss.insertSheet(name);
     s.getRange(1, 1, 1, CLASS_SHEETS[name].length).setValues([CLASS_SHEETS[name]]).setFontWeight('bold');
     s.setFrozenRows(1);
+  } else if (make) {                        // a sheet made by an older version gets its new columns
+    const s = ss.getSheetByName(name), n = CLASS_SHEETS[name].length;
+    if (s.getLastColumn() < n) s.getRange(1, 1, 1, n).setValues([CLASS_SHEETS[name]]).setFontWeight('bold');
   }
   return db_(name);
 }
@@ -67,13 +71,15 @@ function placeFor_(places, row) {
 function teacherNotices(token, course) {
   teacherAuth_(token);
   const reads = {}; tb_('NoticeReads').rows.forEach(function (r) { (reads[str_(r.ID)] = reads[str_(r.ID)] || {})[str_(r.SID).toUpperCase()] = time_(r.At); });
+  const talk = {}; tb_('NoticeTalk').rows.forEach(function (r) { (talk[str_(r.ID)] = talk[str_(r.ID)] || []).push(r); });
   const names = {}; db_('Roster').rows.map(function (r) { return { course: courseOf_(r), sid: str_(r.StudentID), name: plain_(r.Name) }; }).forEach(function (p) { names[p.course + '|' + p.sid.toUpperCase()] = p.name; });
   return tb_('Notices').rows.filter(function (n) { return str_(n.Course) === '*' || same_(n.Course, course); }).map(function (n) {
     const id = str_(n.ID), got = reads[id] || {}, one = str_(n.Kind) === 'one', to = one ? [] : people_(str_(n.Course) === '*' ? '*' : courseOf_(n), n.Group);
     return { id: id, one: one, course: str_(n.Course), group: str_(n.Group), sid: str_(n.SID), name: one ? names[courseOf_(n) + '|' + str_(n.SID).toUpperCase()] || str_(n.SID) : '',
       title: plain_(n.Title), text: plain_(n.Text), link: str_(n.Link), at: time_(n.At), until: time_(n.Until), vanish: str_(n.Vanish),
       total: one ? 1 : to.length, read: one ? (got[str_(n.SID).toUpperCase()] ? 1 : 0) : to.filter(function (p) { return got[p.sid.toUpperCase()]; }).length,
-      readAt: one ? got[str_(n.SID).toUpperCase()] || null : null };
+      readAt: one ? got[str_(n.SID).toUpperCase()] || null : null, replies: str_(n.Replies), talk: (talk[id] || []).length,
+      said: (talk[id] || []).filter(function (r) { return str_(r.By) === 'student'; }).map(function (r) { return time_(r.At); }).slice(-300) };
   }).sort(function (a, b) { return b.at - a.at; });
 }
 function teacherNoticeReads(token, id) {
@@ -89,9 +95,9 @@ function teacherSendNotice(token, x) {
   if (!text) throw new Error('Write the message first.');
   if (!course) throw new Error('Choose a course first.');
   if (sids && !sids.length) throw new Error('Choose at least one student.');
-  const until = Number(x.until) || '', base = { Course: course, Title: title, Text: text, Link: link_(x.link), At: Date.now(), Until: until, Vanish: /^(read|day)$/.test(x.vanish) ? x.vanish : '' };
+  const until = Number(x.until) || '', base = { Course: course, Title: title, Text: text, Link: link_(x.link), At: Date.now(), Until: until, Vanish: /^(read|day)$/.test(x.vanish) ? x.vanish : '', Replies: replies_(x.replies, !!sids) };
   return withLock_(function () {
-    tb_('NoticeReads', true); tb_('Notices', true);
+    ['NoticeReads', 'NoticeTalk', 'Notices'].forEach(function (n) { tb_(n, true); });
     if (sids) {
       const known = people_(course, 'ALL');
       sids.forEach(function (sid) { if (known.some(function (p) { return same_(p.sid, sid); })) add_('Notices', Object.assign({}, base, { ID: id_(), Kind: 'one', Group: 'ALL', SID: str_(sid) })); });
@@ -104,7 +110,9 @@ function teacherEditNotice(token, id, x) {
   teacherAuth_(token); x = x || {};
   const text = long_(x.text, 4000); if (!text) throw new Error('Write the message first.');
   return withLock_(function () {
-    const T = tb_('Notices'), n = T.rows.find(function (r) { return str_(r.ID) === str_(id); }); if (!n) throw new Error('This message was deleted.');
+    tb_('NoticeTalk', true);
+    const T = tb_('Notices', true), n = T.rows.find(function (r) { return str_(r.ID) === str_(id); }); if (!n) throw new Error('This message was deleted.');
+    if (x.replies !== undefined && x.replies !== null) n.Replies = replies_(x.replies, str_(n.Kind) === 'one');
     n.Text = text; n.Title = long_(x.title, 120); n.Link = link_(x.link); n.Until = Number(x.until) || ''; n.Vanish = /^(read|day)$/.test(x.vanish) ? x.vanish : '';
     writeRow_(T, n); stamp_(); return { ok: true };
   });
@@ -112,29 +120,100 @@ function teacherEditNotice(token, id, x) {
 function teacherDeleteNotice(token, id) {
   teacherAuth_(token);
   return withLock_(function () {
-    ['Notices', 'NoticeReads'].forEach(function (s) { drop_(s, id); });
+    ['Notices', 'NoticeReads', 'NoticeTalk'].forEach(function (s) { drop_(s, id); });
     stamp_(); return { ok: true };
   });
 }
+/** Who may answer: '' nobody, 'private' only to the teacher, 'class' for everyone to see, 'both' the student chooses. */
+function replies_(v, one) { v = str_(v); return one ? (v ? 'private' : '') : /^(private|class|both)$/.test(v) ? v : ''; }
+/** For one student: when each message was first and last opened, and when the teacher last answered in private. */
+function seen_(sid) {
+  const o = {}, at = function (id) { return o[id] = o[id] || { first: 0, last: 0, answer: 0 }; };
+  tb_('NoticeReads').rows.forEach(function (r) { if (same_(r.SID, sid)) { const x = at(str_(r.ID)), t = time_(r.At); x.first = x.first ? Math.min(x.first, t) : t; x.last = Math.max(x.last, t); } });
+  tb_('NoticeTalk').rows.forEach(function (r) { if (same_(r.SID, sid) && str_(r.By) === 'teacher' && str_(r.Kind) === 'private') { const x = at(str_(r.ID)); x.answer = Math.max(x.answer, time_(r.At)); } });
+  return o;
+}
+/** A message that disappears comes back only when the teacher has answered since it was last opened. */
+function gone_(n, x, grace) {
+  const v = str_(n.Vanish), now = Date.now();
+  return !!x.last && x.answer <= x.last && ((v === 'read' && now >= x.last + grace) || (v === 'day' && now > x.last + 864e5));
+}
 /** What this student may see now. Private and disappearing messages come without their text until they are opened. */
 function noticesFor_(auth, places) {
-  const mine = {}, now = Date.now(); tb_('NoticeReads').rows.forEach(function (r) { if (same_(r.SID, auth.sid) && !mine[str_(r.ID)]) mine[str_(r.ID)] = time_(r.At); });
+  const mine = seen_(auth.sid), now = Date.now();
   return tb_('Notices').rows.map(function (n) {
-    const p = placeFor_(places, n), one = str_(n.Kind) === 'one', read = mine[str_(n.ID)] || null, until = time_(n.Until), v = str_(n.Vanish);
-    if (!p || (one && !same_(n.SID, auth.sid)) || (until && now > until)) return null;
-    if (read && (v === 'read' || (v === 'day' && now > read + 864e5))) return null;
-    const closed = one || !!v;
-    return { id: str_(n.ID), one: one, course: str_(n.Course) === '*' ? '' : p.name, title: closed && !read ? '' : plain_(n.Title), text: closed ? '' : plain_(n.Text), link: closed ? '' : str_(n.Link), at: time_(n.At), read: !!read, vanish: v };
+    const p = placeFor_(places, n), one = str_(n.Kind) === 'one', x = mine[str_(n.ID)] || { first: 0, last: 0, answer: 0 }, until = time_(n.Until), v = str_(n.Vanish);
+    if (!p || (one && !same_(n.SID, auth.sid)) || (until && now > until) || gone_(n, x, 0)) return null;
+    const closed = one || !!v, answered = !!x.last && x.answer > x.last;
+    return { id: str_(n.ID), one: one, course: str_(n.Course) === '*' ? '' : p.name, title: (closed && !x.last) || (v && answered) ? '' : plain_(n.Title), text: closed ? '' : plain_(n.Text), link: closed ? '' : str_(n.Link), at: answered ? x.answer : time_(n.At), read: !!x.last && !answered, answered: answered, vanish: v, replies: str_(n.Replies) };
   }).filter(Boolean).sort(function (a, b) { return b.at - a.at; }).slice(0, 40);
 }
+/** The message, if this student may see it. */
+function myNotice_(auth, id) {
+  const n = tb_('Notices').rows.find(function (r) { return str_(r.ID) === str_(id); });
+  if (!n || !placeFor_(places_(auth), n) || (str_(n.Kind) === 'one' && !same_(n.SID, auth.sid)) || (time_(n.Until) && Date.now() > time_(n.Until))) throw new Error('This message is no longer available.');
+  return n;
+}
 function studentOpenNotice(token, id) {
-  const auth = studentAuth_(token), n = tb_('Notices').rows.find(function (r) { return str_(r.ID) === str_(id); }), gone = 'This message is no longer available.';
-  if (!n || !placeFor_(places_(auth), n) || (str_(n.Kind) === 'one' && !same_(n.SID, auth.sid)) || (time_(n.Until) && Date.now() > time_(n.Until))) throw new Error(gone);
-  const r = tb_('NoticeReads').rows.find(function (x) { return str_(x.ID) === str_(id) && same_(x.SID, auth.sid); }), at = r ? time_(r.At) : null;
+  const auth = studentAuth_(token), n = myNotice_(auth, id), x = seen_(auth.sid)[str_(id)] || { first: 0, last: 0, answer: 0 }, v = str_(n.Vanish), now = Date.now();
   // two minutes of patience, so a lost connection never swallows a message that was not seen
-  if (at && ((str_(n.Vanish) === 'read' && Date.now() > at + 120000) || (str_(n.Vanish) === 'day' && Date.now() > at + 864e5))) throw new Error(gone);
-  if (!at) add_('NoticeReads', { ID: str_(id), SID: auth.sid, At: Date.now() });
-  return { title: plain_(n.Title), text: plain_(n.Text), link: str_(n.Link), at: time_(n.At), one: str_(n.Kind) === 'one', vanish: str_(n.Vanish) };
+  if (gone_(n, x, 120000)) throw new Error('This message is no longer available.');
+  const lost = !!x.first && ((v === 'read' && (now > x.first + 120000 || x.answer > x.first)) || (v === 'day' && now > x.first + 864e5));     // only the teacher's answer is left
+  if (!x.last || x.answer > x.last) add_('NoticeReads', { ID: str_(id), SID: auth.sid, At: now });
+  return { title: lost ? '' : plain_(n.Title), text: lost ? '' : plain_(n.Text), link: lost ? '' : str_(n.Link), at: time_(n.At), one: str_(n.Kind) === 'one', vanish: v, replies: str_(n.Replies), talk: talkFor_(auth, n) };
+}
+
+// ── Replies and comments ──
+function namesOf_(n) { const o = {}; people_(str_(n.Course) === '*' ? '*' : courseOf_(n), 'ALL').forEach(function (p) { o[p.sid.toUpperCase()] = p.name; }); return o; }
+/** A student sees the class comments, and only their own private replies. */
+function talkFor_(auth, n) {
+  const open = /^(class|both)$/.test(str_(n.Replies)), rows = tb_('NoticeTalk').rows.filter(function (r) { return str_(r.ID) === str_(n.ID) && (str_(r.Kind) === 'class' ? open : same_(r.SID, auth.sid)); });
+  if (!rows.length) return [];
+  const names = namesOf_(n);
+  return rows.map(function (r) {
+    const t = str_(r.By) === 'teacher', me = !t && same_(r.SID, auth.sid);
+    return { who: t ? 'teacher' : me ? 'me' : 'class', name: t || me ? '' : names[str_(r.SID).toUpperCase()] || 'Student', kind: str_(r.Kind), at: time_(r.At), text: plain_(r.Text) };
+  }).sort(function (a, b) { return a.at - b.at; }).slice(-200);
+}
+function studentReplyNotice(token, id, x) {
+  const auth = studentAuth_(token), n = myNotice_(auth, id), c = cache_(), me = auth.sid.toUpperCase(); x = x || {};
+  const kind = x.kind === 'class' ? 'class' : 'private', may = str_(n.Replies), text = long_(x.text, 1500), key = 'tk:' + me + ':' + str_(x.key).slice(0, 40);
+  if (may !== kind && may !== 'both') throw new Error('Your teacher has closed the replies.');
+  if (!text) throw new Error('Write something first.');
+  if (!(x.key && c.get(key))) {                                   // the same reply, sent again after a lost connection, is kept once
+    const count = Number(c.get('tn:' + me) || 0); if (count >= 20) throw new Error('Please wait a few minutes before you write again.');
+    add_('NoticeTalk', { ID: str_(id), SID: auth.sid, At: Date.now(), Kind: kind, By: 'student', Text: text, CID: id_() });
+    c.put('tn:' + me, String(count + 1), 600); if (x.key) c.put(key, '1', 3600);
+  }
+  return talkFor_(auth, n);
+}
+function teacherNoticeTalk(token, id) {
+  teacherAuth_(token);
+  const n = tb_('Notices').rows.find(function (r) { return str_(r.ID) === str_(id); }); if (!n) throw new Error('This message was deleted.');
+  const names = namesOf_(n);
+  return tb_('NoticeTalk').rows.filter(function (r) { return str_(r.ID) === str_(id); }).map(function (r) {
+    return { cid: str_(r.CID), sid: str_(r.SID), name: names[str_(r.SID).toUpperCase()] || str_(r.SID), kind: str_(r.Kind), by: str_(r.By), at: time_(r.At), text: plain_(r.Text) };
+  }).sort(function (a, b) { return a.at - b.at; });
+}
+/** With x.sid: a private answer to that student. Without it: a comment that the class can see. */
+function teacherReplyNotice(token, id, x) {
+  teacherAuth_(token); x = x || {};
+  const text = long_(x.text, 1500); if (!text) throw new Error('Write something first.');
+  return withLock_(function () {
+    tb_('NoticeTalk', true);
+    const n = tb_('Notices').rows.find(function (r) { return str_(r.ID) === str_(id); }); if (!n) throw new Error('This message was deleted.');
+    const one = str_(n.Kind) === 'one', sid = one ? str_(n.SID) : str_(x.sid);
+    if (!sid && !/^(class|both)$/.test(str_(n.Replies))) throw new Error('Class comments are switched off for this announcement.');
+    add_('NoticeTalk', { ID: str_(id), SID: sid, At: Date.now(), Kind: sid ? 'private' : 'class', By: 'teacher', Text: text, CID: id_() });
+    stamp_(); return { ok: true };
+  });
+}
+function teacherDeleteTalk(token, cid) {
+  teacherAuth_(token);
+  return withLock_(function () {
+    const T = tb_('NoticeTalk'), r = T.rows.find(function (x) { return str_(cid) && str_(x.CID) === str_(cid); }); if (r) T.sheet.deleteRow(r._row);
+    stamp_(); return { ok: true };
+  });
 }
 
 // ── Assignments ──
@@ -275,7 +354,7 @@ function teacherStartCheckin(token, x) {
   tb_('CheckIns', true);
   const now = Date.now(), c = { id: id_(), course: course, group: group_(x.group), date: str_(x.date).slice(0, 10), code: x.code !== false, seed: Utilities.getUuid(), at: now, until: now + Math.max(1, Math.min(180, Number(x.minutes) || 5)) * 60000 };
   PropertiesService.getScriptProperties().setProperty('cw:checkin', JSON.stringify(c)); stamp_();
-  return Object.assign({ now: now }, c);
+  return Object.assign({ now: now, slot: CHECKIN_SLOT }, c);
 }
 function teacherExtendCheckin(token, id, minutes) {
   teacherAuth_(token);
@@ -307,7 +386,7 @@ function studentCheckin(token, id, code, device) {
   if (!placeFor_(places_(auth), { Course: c.course, Group: c.group })) throw new Error('This check-in is for another class.');
   if (c.code) {
     const fail = throttle_('ci:' + auth.sid.toUpperCase(), 12), slot = Math.floor(now / CHECKIN_SLOT), typed = str_(code).replace(/\D/g, '');
-    if (![0, 1, 2].some(function (b) { return checkinCode_(c.seed, slot - b) === typed; })) { fail(); throw new Error('This code is not correct or has changed. Type the code on the screen now.'); }
+    if (![0, 1].some(function (b) { return checkinCode_(c.seed, slot - b) === typed; })) { fail(); throw new Error('This code is not correct or has changed. Type the code on the screen now.'); }
   }
   add_('CheckIns', { ID: c.id, SID: auth.sid, At: now, Device: str_(device).replace(/[^\w-]/g, '').slice(0, 40) });
   cache_().put(k, '1', CACHE_SEC);

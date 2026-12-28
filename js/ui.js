@@ -229,7 +229,7 @@
     dialog('<form data-form="checkin"><h2>Start phone check-in</h2><p class="muted">' + esc(course().name) + ' · ' + (group() === '*' ? 'all groups' : 'group ' + esc(group())) + ' · ' + nice(attDay) + '</p>' +
       '<label class="f">Close by itself after' + sel('minutes', [[2, '2 minutes'], [5, '5 minutes'], [10, '10 minutes'], [15, '15 minutes'], [30, '30 minutes']], s.minutes || 5) + '</label>' +
       '<label class="f">Mark as late' + sel('late', [[0, 'Never'], [3, 'After 3 minutes'], [5, 'After 5 minutes'], [10, 'After 10 minutes'], [15, 'After 15 minutes']], s.late || 0) + '</label>' +
-      '<label class="sw"><input type="checkbox" name="code"' + (s.code === false ? '' : ' checked') + '><span><b>Ask for the code on the screen</b><small>It changes every 15 seconds, so students who are not in the room cannot easily use it.</small></span></label>' +
+      '<label class="sw"><input type="checkbox" name="code"' + (s.code === false ? '' : ' checked') + '><span><b>Ask for the code on the screen</b><small>It changes every minute, so students who are not in the room cannot easily use it.</small></span></label>' +
       '<p class="small muted">Marks you set yourself are not changed.</p><p class="err" role="alert" style="color:var(--bad)"></p>' + foot('Start') + '</form>');
   }
   // ---------- the attendance package ----------

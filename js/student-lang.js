@@ -34,6 +34,11 @@
   };
   Object.assign(T, {
     'Keep me signed in on this phone': 'لەم مۆبایلەدا بە چاککراوەیی بمهێڵەرەوە',
+    'My classes': 'پۆلەکانم', 'To do now': 'کارەکانی ئێستا', 'Announcements': 'ڕاگەیاندنەکان', 'My marks': 'نمرەکانم', 'Everything else': 'ئەوانی تر', 'More': 'زیاتر', 'You have nothing to do now.': 'ئێستا هیچ کارێکت نییە.', 'Nothing here yet.': 'هێشتا هیچ شتێک لێرە نییە.',
+    'New': 'نوێ', 'Open': 'کراوەیە', 'Soon': 'بەم زووانە', 'Result': 'ئەنجام', 'Up to date': 'هەمووی بینراوە', 'Your teacher answered': 'مامۆستاکەت وەڵامی دایەوە',
+    'Replies': 'وەڵامەکان', 'Class comments': 'لێدوانەکانی پۆل', 'Only you and your teacher': 'تەنها تۆ و مامۆستاکەت', 'You': 'تۆ', 'Teacher': 'مامۆستا', 'Send': 'ناردن',
+    'Only my teacher': 'تەنها مامۆستاکەم', 'Whole class': 'هەموو پۆلەکە', 'Your class can see your comment.': 'پۆلەکەت لێدوانەکەت دەبینێت.', 'Only your teacher can see your reply.': 'تەنها مامۆستاکەت وەڵامەکەت دەبینێت.',
+    'Your teacher has closed the replies.': 'مامۆستاکەت وەڵامدانەوەی داخستووە.', 'Please wait a few minutes before you write again.': 'تکایە چەند خولەکێک چاوەڕێ بکە پێش ئەوەی دووبارە بنووسیت.',
     'Attendance is open': 'تۆمارکردنی ئامادەبوون کراوەیە',
     'Type the code on the class screen': 'کۆدی سەر شاشەی پۆل بنووسە',
     'I am here': 'من لێرەم',
@@ -111,7 +116,7 @@
   }
   document.addEventListener('DOMContentLoaded', () => {
     const bar = document.createElement('div'); bar.id = 'stuBar';
-    bar.innerHTML = '<button type="button" class="btn ghost sm" data-stu-lang-btn></button><button type="button" class="btn ghost sm" data-theme-toggle><span data-theme-label>' + (window.LecternTheme && window.LecternTheme.get() === 'light' ? 'Dark mode' : 'Light mode') + '</span></button>';
+    bar.innerHTML = '<button type="button" class="btn ghost sm" data-stu-lang-btn></button>';
     document.body.appendChild(bar);
     bar.firstChild.onclick = () => { lang = lang === 'en' ? 'ku' : 'en'; try { localStorage.setItem(KEY, lang); } catch (e) { /* storage blocked */ } apply(); };
     new MutationObserver((ms) => { if (lang === 'ku') ms.forEach((m) => (m.type === 'childList' ? (all(m.target)) : all(m.target))); }).observe(document.body, { childList: true, characterData: true, subtree: true });

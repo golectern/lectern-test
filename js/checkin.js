@@ -1,7 +1,7 @@
 /* Lectern: phone check-in. The teacher switches it on; students confirm on their phones; the marks go into Attendance. */
 (function () {
   'use strict';
-  const KEY = 'lectern-checkin', SLOT = 15000, $ = (s, r) => (r || document).querySelector(s);
+  const KEY = 'lectern-checkin', slot = () => C.slot || 15000, $ = (s, r) => (r || document).querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
   let C = null, box = null, H = null, timer = 0, tick = 0, big = true, busy = false, note = '', drawn = '', halting = false;
@@ -10,7 +10,7 @@
   const keep = () => { try { if (C) localStorage.setItem(KEY, JSON.stringify(C)); else localStorage.removeItem(KEY); } catch (e) { /* storage blocked */ } };
   const now = () => Date.now() + (C.skew || 0), open = () => !!C && !C.ended && now() < C.until;
   /** The same sum as checkinCode_ in engine/Class.js. */
-  function code() { let h = 2166136261; const s = C.seed + ':' + Math.floor(now() / SLOT); for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } h ^= h >>> 15; h = Math.imul(h, 2246822507); h ^= h >>> 13; return String((h >>> 0) % 10000).padStart(4, '0'); }
+  function code() { let h = 2166136261; const s = C.seed + ':' + Math.floor(now() / slot()); for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } h ^= h >>> 15; h = Math.imul(h, 2246822507); h ^= h >>> 13; return String((h >>> 0) % 10000).padStart(4, '0'); }
   const page = () => (location.protocol.startsWith('http') ? new URL('student.html', location.href.split('#')[0]).href : '');
   function qr(text) {
     if (!text || !window.qrcode) return '';
@@ -48,7 +48,7 @@
       const k = box.contains(document.activeElement) && document.activeElement.dataset.ci; box.innerHTML = drawn = h;
       const f = k && $('[data-ci="' + k + '"]', box); if (f) f.focus();
     }
-    const l = $('.ci-left', box), i = $('.ci-bar i', box); if (l) l.textContent = Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0'); if (i) i.style.width = 100 - (now() % SLOT) / SLOT * 100 + '%';
+    const l = $('.ci-left', box), i = $('.ci-bar i', box); if (l) l.textContent = Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0'); if (i) i.style.width = 100 - (now() % slot()) / slot() * 100 + '%';
   }
   /** Each new check-in becomes Present, or Late after the chosen time. Marks you set yourself are never changed. */
   function take(r) {
@@ -80,7 +80,7 @@
     async start(x) {
       const token = await window.LecternSync.token(); await window.LecternSync.now(token);
       const r = await window.LecternSync.ask('teacherStartCheckin', { course: x.course, group: x.group === '*' ? 'ALL' : x.group, date: x.date, code: x.code, minutes: x.minutes });
-      C = { id: r.id, seed: r.seed, at: r.at, until: r.until, skew: r.now - Date.now(), code: x.code, late: x.late, course: x.course, group: x.group, date: x.date, name: x.name, list: [], done: [] };
+      C = { id: r.id, seed: r.seed, slot: r.slot, at: r.at, until: r.until, skew: r.now - Date.now(), code: x.code, late: x.late, course: x.course, group: x.group, date: x.date, name: x.name, list: [], done: [] };
       keep(); big = true; show(); run();
     },
     show() { big = true; show(); poll(); }, stop() { return DO.stop({}); },

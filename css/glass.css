@@ -550,8 +550,8 @@ body.exam-on .card { background: #141418 !important; backdrop-filter: none !impo
 .menu { max-height: min(62vh, 560px); overflow-y: auto; box-shadow: 0 20px 60px rgba(0,0,0,.5) !important; }
 .menu small { color: var(--muted) !important; }
 /* Main buttons on the quiz and student pages stand out again */
-:is(#v-login, #v-main, #v-home, #v-task, #v-intro, #v-exam, #v-done, #modal, .joincard) .btn:not(.ghost):not(.danger):not(.hidden) { background: linear-gradient(135deg, var(--acc-solid), #2563eb) !important; border-color: rgba(196,181,253,.35) !important; color: #fff !important; box-shadow: var(--acc-glow) !important; }
-.btn.pri:hover, .btn.primary:hover, [data-theme="light"] .btn.pri, [data-theme="light"] .btn.primary, [data-theme="light"] .btn.pri:hover, [data-theme="light"] .btn.primary:hover, :is(#v-login, #v-main, #v-home, #v-task, #v-intro, #v-exam, #v-done, #modal, .joincard) .btn:not(.ghost):not(.danger):not(.hidden):hover { background: linear-gradient(135deg, var(--acc-solid), #2563eb) !important; color: #fff !important; filter: brightness(1.08); }
+:is(#v-login, #v-main, #v-home, #v-note, #v-task, #v-intro, #v-exam, #v-done, #modal, .joincard) .btn:not(.ghost):not(.danger):not(.hidden) { background: linear-gradient(135deg, var(--acc-solid), #2563eb) !important; border-color: rgba(196,181,253,.35) !important; color: #fff !important; box-shadow: var(--acc-glow) !important; }
+.btn.pri:hover, .btn.primary:hover, [data-theme="light"] .btn.pri, [data-theme="light"] .btn.primary, [data-theme="light"] .btn.pri:hover, [data-theme="light"] .btn.primary:hover, :is(#v-login, #v-main, #v-home, #v-note, #v-task, #v-intro, #v-exam, #v-done, #modal, .joincard) .btn:not(.ghost):not(.danger):not(.hidden):hover { background: linear-gradient(135deg, var(--acc-solid), #2563eb) !important; color: #fff !important; filter: brightness(1.08); }
 .btn.success:hover { background: #047857 !important; }
 .btn:disabled { opacity: .45; box-shadow: none !important; filter: none !important; }
 /* Dialogs: no white strips in dark mode */
@@ -576,7 +576,10 @@ tr.dirty td { background: rgba(245,158,11,.14) !important; }
 .oitem button, .mrow select { background: var(--solid-card) !important; color: var(--ink) !important; border-color: var(--line2) !important; }
 .examhead, .examhead .t, .timer, .warns { color: #fff !important; } .timer.low { background: #b91c1c !important; } .warns.hit { background: #b45309 !important; }
 #stuBar { position: fixed; bottom: 14px; inset-inline-end: 14px; z-index: 45; display: flex; gap: 6px; } body.exam-on #stuBar { display: none; }
-.student-page { padding-bottom: 72px; }
+.student-page { padding-bottom: 24px; overflow-x: clip; touch-action: manipulation; } .student-page:has([data-stu-lang-btn]:not([hidden])) { padding-bottom: 72px; } [data-stu-lang-btn][hidden] { display: none !important; }
+/* iPhones zoom in when a box has writing smaller than 16px, and an app on the home screen then stays too wide */
+.student-page :is(input, select, textarea) { font-size: max(16px, 1rem) !important; }
+@media (pointer: coarse) { :is(select, textarea, .input, input:not([type=checkbox]):not([type=radio]):not([type=range])) { font-size: max(16px, 1rem) !important; } }
 /* Slides and live */
 .ico { width: 1.2em; height: 1.2em; vertical-align: -.22em; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; } .tb .ico { width: 21px; height: 21px; vertical-align: middle; } .dz-icon .ico, .thumb-ico .ico { width: 34px; height: 34px; }
 .topbar .top-actions, .live-topbar { justify-content: space-between; } .live-topbar { padding-inline: 28px !important; }

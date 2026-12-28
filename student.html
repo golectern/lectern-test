@@ -179,10 +179,28 @@
 <section id="v-home" class="hidden" role="main">
   <div class="topbar">
     <div class="brand"><img src="icons/lectern-l.svg" width="36" height="36" alt=""><div><span role="heading" aria-level="1">Lectern</span><br><small id="who" dir="auto"></small></div></div>
-    <div class="row"><button class="btn ghost sm" id="btnRefresh">Refresh</button><button class="btn ghost sm" id="btnLogout">Sign out</button></div>
+    <div class="stu-tools"><button class="btn ghost stu-ico" id="btnTheme" data-theme-toggle title="Light or dark" aria-label="Light or dark"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z"/></svg></button><button class="btn ghost stu-ico" id="btnRefresh" title="Refresh" aria-label="Refresh"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.3M20 5v6h-6"/></svg></button><button class="btn ghost sm" id="btnLogout">Sign out</button></div>
   </div>
-  <div class="wrap"><div class="install" id="inst" hidden></div><div class="stu-sec" id="cwIn"></div><div class="stu-sec" id="cwNews"></div><h2>Quizzes</h2><div id="quizList"></div><div class="stu-sec" id="cwTasks" style="margin-top:18px"></div><div style="margin-top:14px"><div class="card joincard"><h2>Live class</h2><p class="muted">Type the code on the screen, or scan the QR code with your camera.</p><form class="row jf"><input type="text" class="jc" aria-label="Class code" maxlength="8" autocomplete="off" autocapitalize="characters" style="flex:1;width:auto;min-width:120px" required><button class="btn">Join</button></form></div></div><div id="myMarks" style="margin-top:14px"></div><div class="stu-sec" id="cwAtt" style="margin-top:18px"></div></div>
+  <div class="wrap">
+    <div class="install" id="inst" hidden></div>
+    <div class="stu-sec" id="cwIn"></div>
+    <div id="cwMain">
+      <div class="stu-head"><h2 id="stuHead">My classes</h2><div class="stu-view" role="group" aria-label="Arrange my page"><button type="button" data-view="list" title="One list" aria-label="One list"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg></button><button type="button" data-view="tiles" title="Collections" aria-label="Collections"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></svg></button></div></div>
+      <div id="cwAll"></div>
+    </div>
+    <button type="button" class="btn ghost sm" id="cwBack" hidden>‹ Back</button>
+    <div class="stu-sec" data-sec="quiz" hidden><h2>Quizzes</h2><div id="quizList"></div></div>
+    <div class="stu-sec" data-sec="tasks" id="cwTasks" hidden></div>
+    <div class="stu-sec" data-sec="news" id="cwNews" hidden></div>
+    <div class="stu-sec" data-sec="private" id="cwPriv" hidden></div>
+    <div class="stu-sec" data-sec="live" hidden><div class="card joincard"><h2>Live class</h2><p class="muted">Type the code on the screen, or scan the QR code with your camera.</p><form class="row jf"><input type="text" class="jc" aria-label="Class code" maxlength="8" autocomplete="off" autocapitalize="characters" style="flex:1;width:auto;min-width:120px" required><button class="btn">Join</button></form></div></div>
+    <div class="stu-sec" data-sec="marks" hidden><h2>My marks</h2><div id="myMarks"></div></div>
+    <div class="stu-sec" data-sec="att" id="cwAtt" hidden></div>
+  </div>
 </section>
+
+<!-- ONE MESSAGE -->
+<section id="v-note" class="hidden" role="main"></section>
 
 <!-- ONE ASSIGNMENT -->
 <section id="v-task" class="hidden wrap" role="main"></section>
@@ -282,7 +300,7 @@
     });
   }
   function show(view) {
-    ['v-login', 'v-home', 'v-task', 'v-intro', 'v-exam', 'v-done', 'v-result'].forEach(function (v) { $(v).classList.toggle('hidden', v !== view); });
+    ['v-login', 'v-home', 'v-note', 'v-task', 'v-intro', 'v-exam', 'v-done', 'v-result'].forEach(function (v) { $(v).classList.toggle('hidden', v !== view); });
     window.scrollTo(0, 0);
   }
   function toast(msg) { var t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(function () { t.classList.remove('show'); }, 2600); }
@@ -343,7 +361,7 @@
   $('btnResBack').onclick = function () { show('v-home'); };
   $('btnIntroBack').onclick = function () { show('v-home'); };
 
-  window.LecternStudentClass.init({ call: call, token: function () { return S.token; }, modal: modal, closeModal: closeModal, toast: toast, sessionError: sessionError, show: show });
+  window.LecternStudentClass.init({ call: call, token: function () { return S.token; }, modal: modal, closeModal: closeModal, toast: toast, sessionError: sessionError, show: show, quizzes: function () { return S.home ? S.home.quizzes : []; }, when: when });
   function loadHome() {
     return call('studentHome', S.token).then(function (h) {
       S.home = h; S.name = h.name; S.id = h.id;
@@ -369,7 +387,7 @@
           if (b.getAttribute('data-a') === 'result') openResult(q, b); else openIntro(q);
         };
       });
-      show('v-home');
+      show('v-home'); window.LecternStudentClass.redraw();
       loadMarks(); window.LecternStudentClass.home();
     }).catch(function (e) { if (!sessionError(e)) { show('v-login'); $('loginErr').textContent = e; } });
   }
@@ -378,6 +396,7 @@
   function mnum(v) { return v === null || v === undefined || v === '' ? '' : String(Math.round(Number(v) * 100) / 100); }
   function loadMarks() {
     return call('studentMarks', S.token).then(function (list) {
+      setTimeout(window.LecternStudentClass.redraw, 0);
       $('myMarks').innerHTML = (list || []).map(function (m) {
         var rows = m.items.map(function (it) {
           var tot = /^total\b/i.test(it.label);

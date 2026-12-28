@@ -9,6 +9,8 @@
   const tight = (g) => L.clean(g).toUpperCase().replace(/\s+/g, ''), nl = (s) => esc(s).replace(/\n/g, '<br>');
   const TABS = { tasks: 'Assignments', news: 'Announcements', private: 'Private messages' };
   const VAN = { '': 'Stays until you delete it', read: 'Disappears once it has been read', day: 'Disappears one day after it is read' };
+  const REP = { '': 'No replies', private: 'Private replies, only you see them', class: 'Class comments, everyone sees them', both: 'The student chooses: private or class' };
+  const seenKey = 'lectern-talk-seen', seen = () => { try { return JSON.parse(localStorage.getItem(seenKey)) || {}; } catch (e) { return {}; } }, fresh = (n) => (n.said || []).filter((x) => x > (seen()[n.id] || 0)).length;
   const CHIPS = ['Correct, and clearly explained.', 'Right idea. Add an example to support it.', 'Give a reason: say why.', 'Check your verb tense.', 'Answer the question more directly.'];
 
   let D, tab = TABS[location.hash.slice(1)] ? location.hash.slice(1) : 'tasks', cid = '', list = null, W = null, at = -1, err = '', filter = 'all';
@@ -52,10 +54,10 @@
   };
   const notes = (l, none) => (!l.length ? empty(none) : '<div class="cards">' + l.map((n) => {
     const over = n.until && n.until < Date.now(), gone = n.one && n.readAt && (n.vanish === 'read' || (n.vanish === 'day' && Date.now() > n.readAt + 864e5));
-    return '<article class="card wk"><header>' + (n.one ? '<h2 dir="auto">' + esc(n.name) + '</h2>' : '<h2 dir="auto">' + esc(n.title || 'Announcement') + '</h2>') + (n.one ? (gone ? pill('E', 'Read and gone') : n.read ? pill('P', 'Read') : pill('L', 'Not opened')) : over ? pill('', 'Ended') : '') + '</header>' +
+    return '<article class="card wk"><header>' + (n.one ? '<h2 dir="auto">' + esc(n.name) + '</h2>' : '<h2 dir="auto">' + esc(n.title || 'Announcement') + '</h2>') + (n.one ? (gone ? pill('E', 'Read and gone') : n.read ? pill('P', 'Read') : pill('L', 'Not opened')) : over ? pill('', 'Ended') : '') + (fresh(n) ? pill('L', fresh(n) + ' new') : '') + '</header>' +
       (n.one && n.title ? '<p dir="auto"><b>' + esc(n.title) + '</b></p>' : '') + '<p class="body" dir="auto">' + nl(n.text) + '</p>' + (n.link ? '<p><a href="' + esc(n.link) + '" target="_blank" rel="noopener noreferrer">' + esc(n.link.replace(/^https?:\/\//, '').slice(0, 60)) + '</a></p>' : '') +
       '<p class="muted small">' + when(n.at) + (n.one ? '' : ' · ' + (n.course === '*' ? 'All courses' : esc(gname(n.group)))) + (n.vanish ? ' · ' + VAN[n.vanish] : '') + (n.until ? ' · Until ' + when(n.until) : '') + (n.one && n.readAt ? ' · Opened ' + when(n.readAt) : '') + '</p>' +
-      '<div class="row">' + (n.one ? '' : '<button class="btn" data-act="reads" data-id="' + n.id + '">Read by ' + n.read + ' of ' + n.total + '</button>') + '<button class="btn" data-act="edit-note" data-id="' + n.id + '">Edit</button><button class="btn quiet bad" data-act="del-note" data-id="' + n.id + '">Delete</button></div></article>';
+      '<div class="row">' + (n.one ? '' : '<button class="btn" data-act="reads" data-id="' + n.id + '">Read by ' + n.read + ' of ' + n.total + '</button>') + (n.replies || n.talk ? '<button class="btn' + (fresh(n) ? ' pri' : '') + '" data-act="talk" data-id="' + n.id + '">' + (n.one ? 'Replies' : 'Comments') + ' (' + (n.talk || 0) + ')</button>' : '') + '<button class="btn" data-act="edit-note" data-id="' + n.id + '">Edit</button><button class="btn quiet bad" data-act="del-note" data-id="' + n.id + '">Delete</button></div></article>';
   }).join('') + '</div>');
 
   // ---------- marking ----------
@@ -87,22 +89,24 @@
       sw('files', t.files, 'Students can add files', 'PDF, Word, pictures, audio or video. Up to 5 files of 10 MB each.') + sw('late', t.late, 'Accept late work', 'It is clearly marked as late.') + sw('open', t.open, 'Students can see it', 'Switch this off to prepare it first.') + foot(t.id ? 'Save' : 'Create') + '</form>');
   }
   function noteDlg(n) {
-    const one = n ? n.one : tab === 'private', v = n || { title: '', text: '', link: '', vanish: '', until: null };
+    const one = n ? n.one : tab === 'private', v = n || { title: '', text: '', link: '', vanish: '', until: null, replies: '' };
     dialog('<form data-form="note" data-id="' + esc(n ? n.id : '') + '" data-one="' + (one ? 1 : '') + '"><h2>' + (n ? 'Edit' : one ? 'New private message' : 'New announcement') + '</h2>' +
       (n ? (one ? '<p>To <b dir="auto">' + esc(n.name) + '</b></p>' : '') : one ? '<div class="f"><span id="toL">To</span><input type="search" data-inp="who" placeholder="Find a student" aria-label="Find a student"><div class="picklist" role="group" aria-labelledby="toL">' + students().map((s) => '<label data-n="' + esc((s.name + ' ' + s.alt + ' ' + s.id).toLowerCase()) + '"><input type="checkbox" name="to" value="' + esc(s.id) + '"><span dir="auto">' + esc(s.name) + '</span><small>' + esc(s.group) + '</small></label>').join('') + '</div><small class="muted" id="toN">Each student gets a separate copy and does not see the others.</small></div>'
         : '<label class="f">To' + sel('group', [['ALL', course().name + ': all groups']].concat(course().groups.map((g) => [tight(g), course().name + ': group ' + g]), [['*', 'All my courses']]), 'ALL') + '</label>') +
       '<label class="f">Title (optional)<input type="text" name="title" dir="auto" maxlength="120" value="' + esc(v.title) + '"></label><label class="f">Message<textarea name="text" dir="auto" rows="5" required>' + esc(v.text) + '</textarea></label><label class="f">Link (optional)<input type="text" name="link" inputmode="url" value="' + esc(v.link) + '"></label>' +
+      (one ? sw('replies', v.replies, 'The student can reply', 'Only you see the reply, and you can answer it.') : '<label class="f">Student comments' + sel('replies', Object.entries(REP), v.replies || '') + '</label>') +
       '<label class="f">After it is read' + sel('vanish', Object.entries(VAN), v.vanish) + '</label><label class="f">Remove it on (optional)<input type="datetime-local" name="until" value="' + local(v.until) + '"></label>' + (one ? '<p class="small muted">You keep a copy here. A student can still take a photo of the screen before it disappears.</p>' : '') + foot(n ? 'Save' : 'Send') + '</form>');
   }
   const FORM = {
     async task(f, d) { await ask('teacherSaveTask', { id: d.id, course: cid, title: f.title.value, details: f.details.value, link: f.link.value, group: f.group.value, outOf: f.outOf.value, due: f.due.value ? new Date(f.due.value).getTime() : '', files: f.files.checked, late: f.late.checked, open: f.open.checked }); closeDlg(); toast(d.id ? 'Saved' : f.open.checked ? 'Assignment sent to students' : 'Assignment saved. Students cannot see it yet.'); refresh(); },
     async note(f, d) {
-      const x = { course: cid, title: f.title.value, text: f.text.value, link: f.link.value, vanish: f.vanish.value, until: f.until.value ? new Date(f.until.value).getTime() : '' };
+      const x = { course: cid, title: f.title.value, text: f.text.value, link: f.link.value, vanish: f.vanish.value, replies: f.replies.type === 'checkbox' ? (f.replies.checked ? 'private' : '') : f.replies.value, until: f.until.value ? new Date(f.until.value).getTime() : '' };
       if (x.until && x.until < Date.now()) throw new Error('The removal date is in the past.');
       if (d.id) await ask('teacherEditNotice', d.id, x);
       else if (d.one) { x.sids = $$('#dlg [name=to]:checked').map((e) => e.value); if (!x.sids.length) throw new Error('Choose at least one student.'); await ask('teacherSendNotice', x); } else { if (f.group.value === '*') x.course = '*'; else x.group = f.group.value; await ask('teacherSendNotice', x); }
       closeDlg(); toast(d.id ? 'Saved' : 'Sent'); refresh();
     },
+    async reply(f, d) { await ask('teacherReplyNotice', d.id, { sid: d.sid, text: f.text.value }); toast('Sent'); await ACT.talk({ id: d.id }); },
     async mark(f, d, how) {
       const r = W.rows[at], back = how === 'back' ? !r.returned : undefined, x = { sid: r.sid, mark: f.mark.value, comment: f.comment.value };
       await ask('teacherSaveTaskMarks', W.task.id, [x], back); r.mark = x.mark === '' ? null : Number(x.mark); r.comment = x.comment.trim(); if (back !== undefined) r.returned = back;
@@ -119,6 +123,17 @@
     async 'del-task-go'(d) { await ask('teacherDeleteTask', d.id); closeDlg(); toast('Assignment deleted'); refresh(); },
     'del-note'(d) { confirm('Delete this message?', 'Students can no longer see it.', 'Delete', 'del-note-go', d.id); }, async 'del-note-go'(d) { await ask('teacherDeleteNotice', d.id); closeDlg(); toast('Deleted'); refresh(); },
     async reads(d) { const l = await ask('teacherNoticeReads', d.id), part = (on, t) => { const x = l.filter((p) => p.read === on); return '<h3>' + t + ' (' + x.length + ')</h3><p dir="auto">' + (x.map((p) => esc(p.name)).join(' · ') || '–') + '</p>'; }; dialog('<div class="stack"><h2>Who has read it</h2>' + part(false, 'Not yet') + part(true, 'Read') + '<div class="row"><button class="btn pri" data-act="close">Close</button></div></div>'); },
+    async talk(d) {
+      const n = list.find((x) => x.id === d.id), l = await ask('teacherNoticeTalk', d.id), can = n.replies === 'class' || n.replies === 'both', box = (sid, ph) => '<form data-form="reply" data-id="' + esc(n.id) + '" data-sid="' + esc(sid) + '"><textarea name="text" dir="auto" rows="1" required maxlength="1500" placeholder="' + ph + '" aria-label="' + ph + '"></textarea><button class="btn pri">Send</button></form>';
+      const line = (x) => '<div class="tk ' + x.by + '"><div><small class="muted" dir="auto">' + (x.by === 'teacher' ? 'You' : esc(x.name)) + ' · ' + when(x.at) + '</small><button class="btn sm quiet" data-act="del-talk" data-id="' + esc(n.id) + '" data-cid="' + esc(x.cid) + '" aria-label="Delete this comment">Delete</button></div><p dir="auto">' + esc(x.text) + '</p></div>';
+      const open = l.filter((x) => x.kind === 'class'), by = {}; l.filter((x) => x.kind !== 'class').forEach((x) => { (by[x.sid.toUpperCase()] = by[x.sid.toUpperCase()] || []).push(x); });
+      dialog('<div class="stack talk"><h2 dir="auto">' + (n.one ? esc(n.name) : esc(n.title || 'Announcement')) + '</h2>' + (n.one ? '<p class="muted" dir="auto">' + nl(n.text) + '</p>' + l.map(line).join('') + (l.length ? '' : '<p class="muted">No reply yet.</p>') + box(n.sid, 'Answer this student') :
+        (can || open.length ? '<section><h3>Class comments</h3>' + (open.map(line).join('') || '<p class="muted">No comments yet.</p>') + (can ? box('', 'Write to the whole class') : '') + '</section>' : '') +
+        Object.keys(by).map((s) => '<section><h3 dir="auto">' + esc(by[s][0].name) + ' <small class="muted">· private</small></h3>' + by[s].map(line).join('') + box(by[s][0].sid, 'Answer in private') + '</section>').join('') + (!can && !l.length ? '<p class="muted">No private replies yet.</p>' : '')) + '<p class="err" role="alert"></p><div class="row"><button class="btn" data-act="close">Close</button></div></div>');
+      const times = l.filter((x) => x.by === 'student').map((x) => x.at), s = seen(); s[n.id] = Math.max(s[n.id] || 0, 0, ...times); try { localStorage.setItem(seenKey, JSON.stringify(s)); } catch (e) { /* storage blocked */ }
+      n.talk = l.length; n.said = times; draw();
+    },
+    async 'del-talk'(d) { await ask('teacherDeleteTalk', d.cid); await ACT.talk({ id: d.id }); toast('Deleted'); },
     async work(d) { filter = 'all'; W = await ask('teacherTaskWork', d.id); draw(); scrollTo(0, 0); }, back() { W = null; list = null; refresh(); }, filter(d) { filter = d.k; draw(); }, mark(d) { markDlg(+d.i); },
     chip(d) { const t = $('#dlg textarea'); t.value = (t.value.trim() ? t.value.trim() + ' ' : '') + d.c; },
     async file(d) {

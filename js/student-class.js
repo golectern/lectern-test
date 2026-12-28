@@ -10,18 +10,59 @@
   const device = () => { let d = get('lx_phone'); if (!d) { d = 'p' + Math.random().toString(36).slice(2, 12) + Date.now().toString(36); put('lx_phone', d); } return d; };
   const link = (u) => (u ? '<p><a href="' + esc(u) + '" target="_blank" rel="noopener noreferrer" dir="ltr">' + esc(u.replace(/^https?:\/\//, '').slice(0, 70)) + '</a></p>' : '');
 
+  // ---------- the home page: one list, or collections ----------
+  const ICO = { quiz: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13l2 2 4-4"/>', tasks: '<path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/>', news: '<path d="M4 10v4h3l8 4V6L7 10zM18.5 9.5a4 4 0 0 1 0 5"/>', private: '<path d="M4 6h16v11H9l-5 4z"/>', live: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>', marks: '<path d="M5 20V10M12 20V4M19 20v-7"/>', att: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4M16 3v4M8.5 13.5l2.5 2.5 4.5-5"/>' };
+  const NAME = { quiz: 'Quizzes', tasks: 'Assignments', news: 'Announcements', private: 'Messages', live: 'Live class', marks: 'My marks', att: 'My attendance' };
+  const chip = (k) => '<span class="stu-chip k-' + k + '"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true">' + ICO[k] + '</svg></span>', pill = (s) => (s ? '<span class="pill ' + s[0] + '">' + s[1] + '</span>' : '');
+  let view = get('lectern-stu-view') === 'tiles' ? 'tiles' : 'list', sec = '';
+  const taskState = (t) => { const over = t.due && Date.now() > t.due; return t.returned ? ['ok', 'Returned'] : t.work ? ['info', 'Sent'] : over && !t.late ? ['bad', 'Closed'] : over ? ['warn', 'Late'] : ['warn', 'To do']; };
+  const noteName = (n) => (n.answered ? 'Your teacher answered' : n.title || (n.one ? (n.read ? 'Private message' : 'New private message') : n.vanish && !n.read ? 'New message' : 'Announcement'));
+  const QUIZ = { upcoming: ['info', 'Soon'], available: ['warn', 'Open'], in_progress: ['warn', 'Continue'], submitted: ['', 'Submitted'], result: ['ok', 'Result'] };
+  const noteCard = (n) => '<button type="button" class="card stu-card' + (n.read ? '' : ' stu-new') + '" data-n="' + K.notices.indexOf(n) + '"><header>' + (n.read ? '' : '<span class="dot" role="img" aria-label="New"></span>') + '<h3' + (n.title && !n.answered ? ' class="own" dir="auto"' : '') + '>' + esc(noteName(n)) + '</h3></header>' +
+    (n.text ? '<p class="own clip" dir="auto">' + esc(n.text) + '</p>' : '<p class="muted">Tap to read</p>') + '<p class="own muted">' + (n.course ? esc(n.course) + ' · ' : '') + when(n.at) + '</p></button>';
+  const none = '<div class="card"><p class="muted" style="margin:0">Nothing here yet.</p></div>';
+  function rows() {
+    const out = [];
+    H.quizzes().forEach((q, i) => out.push({ k: 'quiz', go: 'q' + i, own: q.title, sub: q.course, pill: QUIZ[q.state], todo: q.state === 'available' || q.state === 'in_progress', at: 0 }));
+    K.tasks.forEach((t, i) => { const s = taskState(t); out.push({ k: 'tasks', go: 't' + i, own: t.title, sub: (t.due && !t.work && !t.returned ? when(t.due) + ' · ' : '') + t.course, pill: s, todo: s[0] === 'warn', at: t.due || 0 }); });
+    K.notices.forEach((n, i) => out.push({ k: n.one ? 'private' : 'news', go: 'n' + i, own: n.title && !n.answered ? n.title : '', name: noteName(n), sub: when(n.at) + (n.course ? ' · ' + n.course : ''), pill: n.read ? null : ['info', 'New'], todo: !n.read, at: n.at }));
+    return out;
+  }
+  const row = (r) => '<button type="button" class="stu-row" data-go="' + r.go + '">' + chip(r.k) + '<span class="tx"><b' + (r.own ? ' class="own" dir="auto"' : '') + '>' + esc(r.own || r.name) + '</b>' + (r.sub ? '<small class="own muted" dir="auto">' + esc(r.sub) + '</small>' : '') + '</span>' + pill(r.pill) + '</button>';
+  const group = (h, l) => (l.length ? '<h3 class="stu-lab">' + h + '</h3><div class="card stu-list">' + l.map(row).join('') + '</div>' : '');
+  function drawMain() {
+    const all = rows(), has = { marks: !!$('myMarks').innerHTML, att: K.attendance.length > 0 }, extra = ['live', 'marks', 'att'].filter((k) => has[k] !== false);
+    if (view === 'list') {
+      const todo = all.filter((r) => r.todo), rest = all.filter((r) => !r.todo);
+      $('cwAll').innerHTML = (todo.length ? group('To do now', todo) : '<div class="card stu-calm"><p>You have nothing to do now.</p></div>') + group('Everything else', rest) + group('More', extra.map((k) => ({ k, go: k, name: NAME[k] })));
+    } else {
+      $('cwAll').innerHTML = '<div class="stu-tiles">' + ['quiz', 'tasks', 'news', 'private'].concat(extra).map((k) => { const l = all.filter((r) => r.k === k), n = l.filter((r) => r.todo).length; return '<button type="button" class="card stu-tile" data-go="' + k + '">' + chip(k) + (n ? '<span class="stu-num">' + n + '</span>' : '') + '<b>' + NAME[k] + '</b><small class="muted">' + (extra.includes(k) ? 'Open' : n ? (k === 'news' || k === 'private' ? 'New' : 'To do') : l.length ? 'Up to date' : 'Nothing here yet.') + '</small></button>'; }).join('') + '</div>';
+    }
+    document.querySelectorAll('[data-view]').forEach((b) => { b.classList.toggle('on', b.dataset.view === view); b.setAttribute('aria-pressed', b.dataset.view === view); });
+    $('cwAll').querySelectorAll('[data-go]').forEach((b) => { b.onclick = () => go(b.dataset.go, b); });
+  }
+  function go(k, b) {
+    if (NAME[k]) { sec = k; place(); scrollTo(0, 0); return; }
+    const i = +k.slice(1); if (k[0] === 'n') openNote(K.notices[i], b); else if (k[0] === 't') openTask(K.tasks[i]);
+    else { const q = $('quizList').querySelector('button[data-i="' + i + '"]'); if (q) q.click(); else go('quiz'); }
+  }
+  function place() {
+    document.querySelectorAll('[data-sec]').forEach((e) => { e.hidden = e.dataset.sec !== sec; });
+    $('cwMain').hidden = !!sec; $('cwBack').hidden = !sec; $('btnTheme').hidden = !!sec;
+  }
   function draw() {
-    const c = K.checkin, unread = K.notices.filter((n) => !n.read);
+    if (!K) return;
+    const c = K.checkin, unread = K.notices.filter((n) => !n.read), part = (one) => K.notices.filter((n) => n.one === one).map(noteCard).join('') || none;
     $('cwIn').innerHTML = !c ? '' : c.done ? '<div class="card stu-in"><h2>You are checked in</h2><p class="own muted" dir="auto">' + esc(c.course) + '</p></div>'
       : '<form class="card stu-in" id="inForm"><h2>Attendance is open</h2><p class="own muted" dir="auto">' + esc(c.course) + '</p>' + (c.code ? '<label for="inCode">Type the code on the class screen</label><input type="text" id="inCode" dir="ltr" inputmode="numeric" autocomplete="off" maxlength="4" required>' : '') + '<button class="btn" id="inGo">I am here</button><div class="err" id="inErr" role="alert"></div></form>';
-    $('cwNews').innerHTML = !K.notices.length ? '' : '<h2>Messages</h2>' + K.notices.map((n, i) => '<button type="button" class="card stu-card' + (n.read ? '' : ' stu-new') + '" data-n="' + i + '"><header>' + (n.read ? '' : '<span class="dot" role="img" aria-label="New"></span>') + (n.title ? '<h3 class="own" dir="auto">' + esc(n.title) + '</h3>' : '<h3>' + (n.one ? (n.read ? 'Private message' : 'New private message') : n.vanish && !n.read ? 'New message' : 'Announcement') + '</h3>') + (n.one ? '<span class="pill info">Only for you</span>' : '') + '</header>' +
-      (n.text ? '<p class="own clip" dir="auto">' + esc(n.text) + '</p>' : '<p class="muted">Tap to read</p>') + '<p class="own muted">' + (n.course ? esc(n.course) + ' · ' : '') + when(n.at) + '</p></button>').join('');
-    $('cwTasks').innerHTML = !K.tasks.length ? '' : '<h2>Assignments</h2>' + K.tasks.map((t, i) => { const over = t.due && Date.now() > t.due, s = t.returned ? ['ok', 'Returned'] : t.work ? ['info', 'Sent'] : over && !t.late ? ['bad', 'Closed'] : over ? ['warn', 'Late'] : ['warn', 'To do'];
-      return '<button type="button" class="card stu-card" data-t="' + i + '"><header><h3 class="own" dir="auto">' + esc(t.title) + '</h3><span class="pill ' + s[0] + '">' + s[1] + '</span></header><p class="own muted" dir="auto">' + esc(t.course) + '</p>' + (t.returned && t.mark !== null ? '<p><b class="own">' + t.mark + (t.outOf ? ' / ' + t.outOf : '') + '</b></p>' : t.due ? '<p class="muted">Send before <bdi class="own">' + when(t.due) + '</bdi></p>' : '') + '</button>'; }).join('');
-    $('cwAtt').innerHTML = !K.attendance.length ? '' : '<h2>My attendance</h2>' + K.attendance.map((a) => { const [held, p, l, ab, e] = a.v; return '<div class="card"><div class="own muted" dir="auto">' + esc(a.course) + '</div><div class="att-nums" style="margin-top:8px"><div><b>' + p + '</b><span class="muted">Present</span></div><div><b>' + l + '</b><span class="muted">Late</span></div><div><b>' + ab + '</b><span class="muted">Absent</span></div><div><b>' + e + '</b><span class="muted">Excused</span></div></div><p class="muted" style="margin-top:8px">Absent <bdi class="own">' + (held ? Math.round(ab / held * 1000) / 10 : 0) + '%</bdi> of <bdi class="own">' + held + '</bdi> classes</p></div>'; }).join('');
+    $('cwNews').innerHTML = '<h2>Announcements</h2>' + part(false); $('cwPriv').innerHTML = '<h2>Messages</h2>' + part(true);
+    $('cwTasks').innerHTML = '<h2>Assignments</h2>' + (K.tasks.map((t, i) => { const s = taskState(t);
+      return '<button type="button" class="card stu-card" data-t="' + i + '"><header><h3 class="own" dir="auto">' + esc(t.title) + '</h3>' + pill(s) + '</header><p class="own muted" dir="auto">' + esc(t.course) + '</p>' + (t.returned && t.mark !== null ? '<p><b class="own">' + t.mark + (t.outOf ? ' / ' + t.outOf : '') + '</b></p>' : t.due ? '<p class="muted">Send before <bdi class="own">' + when(t.due) + '</bdi></p>' : '') + '</button>'; }).join('') || none);
+    $('cwAtt').innerHTML = '<h2>My attendance</h2>' + (K.attendance.map((a) => { const [held, p, l, ab, e] = a.v; return '<div class="card"><div class="own muted" dir="auto">' + esc(a.course) + '</div><div class="att-nums" style="margin-top:8px"><div><b>' + p + '</b><span class="muted">Present</span></div><div><b>' + l + '</b><span class="muted">Late</span></div><div><b>' + ab + '</b><span class="muted">Absent</span></div><div><b>' + e + '</b><span class="muted">Excused</span></div></div><p class="muted" style="margin-top:8px">Absent <bdi class="own">' + (held ? Math.round(ab / held * 1000) / 10 : 0) + '%</bdi> of <bdi class="own">' + held + '</bdi> classes</p></div>'; }).join('') || none);
     document.querySelectorAll('[data-n]').forEach((b) => { b.onclick = () => openNote(K.notices[+b.dataset.n], b); });
     document.querySelectorAll('[data-t]').forEach((b) => { b.onclick = () => openTask(K.tasks[+b.dataset.t]); });
     if ($('inForm')) $('inForm').onsubmit = (e) => { e.preventDefault(); checkin($('inCode') ? $('inCode').value : ''); };
+    drawMain(); place();
     const n = unread.length + (c && !c.done ? 1 : 0); try { if (navigator.setAppBadge) (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => {}); } catch (e) { /* no badges here */ }
   }
   async function refresh() {
@@ -35,13 +76,32 @@
     try { await H.call('studentCheckin', H.token(), K.checkin.id, String(v), device()); K.checkin.done = true; if (navigator.vibrate) navigator.vibrate(60); draw(); }
     catch (e) { if (H.sessionError(e)) return; if (/closed/.test(e)) { H.toast(String(e)); return refresh(); } b.disabled = false; $('inErr').textContent = e; if ($('inCode')) { $('inCode').value = ''; $('inCode').focus(); } }
   }
+  // ---------- one message, on a page of its own ----------
+  const talkHtml = (l) => l.map((x) => '<div class="tk ' + x.who + '"><small class="muted">' + (x.who === 'me' ? '<span>You</span>' : x.who === 'teacher' ? '<span>Teacher</span>' : '<span class="own" dir="auto">' + esc(x.name) + '</span>') + '<span class="own"> · ' + when(x.at) + '</span></small><p class="own" dir="auto">' + esc(x.text) + '</p></div>').join('');
   async function openNote(n, b) {
-    b.disabled = true;
+    if (b) b.disabled = true;
     try {
-      const m = await H.call('studentOpenNotice', H.token(), n.id); b.disabled = false;
-      H.modal('<h2>' + (m.one ? 'Private message' : 'Announcement') + '</h2>' + (m.title ? '<p class="own" dir="auto"><b>' + esc(m.title) + '</b></p>' : '') + '<p class="own stu-msg" dir="auto">' + esc(m.text) + '</p>' + link(m.link) + (m.vanish === 'read' ? '<p class="muted">This message disappears when you close it.</p>' : m.vanish === 'day' ? '<p class="muted">This message disappears after one day.</p>' : '') + '<div class="actions"><button class="btn" id="nOk">Close</button></div>');
-      n.read = true; $('nOk').focus(); $('nOk').onclick = () => { $('modal').innerHTML = ''; H.closeModal(); if (m.vanish === 'read') K.notices = K.notices.filter((x) => x !== n); draw(); };
-    } catch (e) { if (!H.sessionError(e)) { H.toast(String(e)); refresh().catch(() => {}); } }
+      const m = await H.call('studentOpenNotice', H.token(), n.id); if (b) b.disabled = false;
+      const both = m.replies === 'both'; let kind = m.replies === 'class' ? 'class' : 'private', key = '', busy = false;
+      const lists = () => { const p = m.talk.filter((x) => x.kind === 'private'), c = m.talk.filter((x) => x.kind === 'class');
+        $('nTalk').innerHTML = (c.length ? '<h2>Class comments</h2>' + talkHtml(c) : '') + (p.length ? '<h2>' + (m.one ? 'Replies' : 'Only you and your teacher') + '</h2>' + talkHtml(p) : ''); };
+      $('v-note').innerHTML = '<div class="nt"><header><h1>' + (m.one ? 'Private message' : 'Announcement') + '</h1><button type="button" class="btn ghost sm" id="nOk">Close</button></header><div class="nt-body' + (m.one && !m.replies && !m.talk.length ? ' mid' : '') + '">' +
+        (m.title ? '<h2 class="own" dir="auto">' + esc(m.title) + '</h2>' : '') + (m.text ? '<p class="own stu-msg" dir="auto">' + esc(m.text) + '</p>' : '') + link(m.link) + (m.vanish === 'day' ? '<p class="muted">This message disappears after one day.</p>' : '') + '<div id="nTalk"></div></div>' +
+        (m.replies ? '<form id="nForm">' + (both ? '<div class="nt-who" role="group" aria-label="Who can see it"><button type="button" data-who="private">Only my teacher</button><button type="button" data-who="class">Whole class</button></div>' : '<p class="muted">' + (kind === 'class' ? 'Your class can see your comment.' : 'Only your teacher can see your reply.') + '</p>') +
+          '<div class="nt-send"><textarea id="nText" class="own" dir="auto" rows="2" maxlength="1500" aria-label="Write a reply"></textarea><button class="btn" id="nSend">Send</button></div><div class="err" id="nErr" role="alert"></div></form>' : '') + '</div>';
+      lists(); n.read = true; n.answered = false; H.show('v-note'); $('nOk').focus({ preventScroll: true });
+      $('nOk').onclick = () => { $('v-note').innerHTML = ''; if (m.vanish === 'read') K.notices = K.notices.filter((x) => x !== n); H.show('v-home'); draw(); };
+      if (!m.replies) return;
+      const pick = () => document.querySelectorAll('[data-who]').forEach((x) => { x.classList.toggle('on', x.dataset.who === kind); x.setAttribute('aria-pressed', x.dataset.who === kind); x.onclick = () => { kind = x.dataset.who; pick(); }; }); pick();
+      $('nText').oninput = () => { key = ''; };
+      $('nForm').onsubmit = async (e) => {
+        e.preventDefault(); const s = $('nSend'), t = $('nText'); if (busy) return; if (!t.value.trim()) { t.focus(); return; }
+        busy = s.disabled = t.readOnly = true; $('nErr').textContent = ''; key = key || Math.random().toString(36).slice(2) + Date.now().toString(36);
+        try { m.talk = await H.call('studentReplyNotice', H.token(), n.id, { kind, text: t.value, key }); key = ''; if (t.isConnected) { t.value = ''; lists(); $('nTalk').lastElementChild.scrollIntoView({ block: 'nearest' }); } }
+        catch (x) { if (!H.sessionError(x) && $('nErr')) $('nErr').textContent = x; }
+        busy = s.disabled = t.readOnly = false;
+      };
+    } catch (e) { if (b) b.disabled = false; if (!H.sessionError(e)) { H.toast(String(e)); refresh().catch(() => {}); } }
   }
 
   // ---------- one assignment ----------
@@ -97,8 +157,9 @@
   function fromLink() { const m = /[#&]in=(\d{4})/.exec(location.hash); if (m) { code = m[1]; history.replaceState(null, '', location.pathname + location.search); } return !!m; }
   fromLink(); addEventListener('hashchange', () => { if (fromLink() && H && H.token()) { H.show('v-home'); refresh().catch(() => {}); } });
   window.LecternStudentClass = {
-    init(host) { H = host; },
+    init(host) { H = host; document.querySelectorAll('[data-view]').forEach((b) => { b.onclick = () => { view = b.dataset.view; put('lectern-stu-view', view); drawMain(); }; }); $('cwBack').onclick = () => { sec = ''; draw(); scrollTo(0, 0); }; },
+    redraw() { if (K) drawMain(); },
     async home() { try { await refresh(); } catch (e) { H.sessionError(e); } clearTimeout(timer); timer = setTimeout(look, 40000); },
-    clear() { K = null; code = ''; clearTimeout(timer); ['cwIn', 'cwNews', 'cwTasks', 'cwAtt'].forEach((i) => { $(i).innerHTML = ''; }); try { if (navigator.clearAppBadge) navigator.clearAppBadge().catch(() => {}); } catch (e) { /* no badges here */ } },
+    clear() { K = null; sec = ''; place(); code = ''; clearTimeout(timer); ['cwIn', 'cwAll', 'cwNews', 'cwPriv', 'cwTasks', 'cwAtt', 'v-note'].forEach((i) => { $(i).innerHTML = ''; }); try { if (navigator.clearAppBadge) navigator.clearAppBadge().catch(() => {}); } catch (e) { /* no badges here */ } },
   };
 })();
