@@ -151,6 +151,17 @@
       const show = () => { bar.hidden = isLive && !/^#?\/?(home)?$/.test(location.hash); }; show(); addEventListener('hashchange', show);
     }
 
+    // While the phone's keyboard is open, the bar would sit on top of it and hide the text
+    const vv = window.visualViewport;
+    if (vv && !window.LecternPhone) {
+      let w = innerWidth, full = vv.height * vv.scale;
+      const kb = () => {
+        const h = vv.height * vv.scale, a = document.activeElement; if (innerWidth !== w) { w = innerWidth; full = h; } full = Math.max(full, h);
+        document.body.classList.toggle('kb-open', h < full * 0.78 && !!a && a.matches('input, textarea, [contenteditable]'));
+      };
+      vv.addEventListener('resize', kb); document.addEventListener('focusin', kb);
+    }
+
     // With only icons showing, the name appears when the mouse is on the icon
     document.addEventListener('mouseover', (e) => {
       const n = e.target.closest && e.target.closest('.rail .nav, .live-rail .nav, .rail-util-btn');
