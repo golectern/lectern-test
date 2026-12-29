@@ -580,7 +580,7 @@
   var escAt = 0;
   document.addEventListener('keydown', function (e) {
     if (e.key !== 'Escape' || $('overlay').classList.contains('hidden')) return;
-    var typed = Array.prototype.some.call($('modal').querySelectorAll('input[type=text], textarea'), function (x) { return x.value.trim() && x.value !== x.defaultValue; });
+    var typed = Array.prototype.some.call($('modal').querySelectorAll('input[type=text], input[type=number], textarea'), function (x) { return x.value !== x.defaultValue; });
     if (typed && Date.now() - escAt > 4000) { escAt = Date.now(); toast('Not saved yet. Press Esc again to close without saving.'); return; }
     escAt = 0; closeModal();
   });

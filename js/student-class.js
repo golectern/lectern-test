@@ -50,26 +50,28 @@
     } else {
       $('cwAll').innerHTML = '<div class="stu-tiles">' + ['quiz', 'tasks', 'news', 'private'].concat(extra).map((k) => { const l = all.filter((r) => r.k === k), n = l.filter((r) => r.todo).length; return '<button type="button" class="card stu-tile" data-go="' + k + '">' + chip(k) + (n ? '<span class="stu-num">' + n + '</span>' : '') + '<b>' + NAME[k] + '</b><small class="muted">' + (extra.includes(k) ? 'Open' : n ? (k === 'news' || k === 'private' ? 'New' : 'To do') : l.length ? 'Up to date' : 'Nothing here yet.') + '</small></button>'; }).join('') + '</div>';
     }
-    drawWho();
+    drawBell();
     if (!K) $('cwAll').insertAdjacentHTML('afterbegin', '<p class="muted" role="status">' + (failed ? 'The connection is busy or lost. Please try again.' : 'Loading…') + '</p>');
     document.querySelectorAll('[data-view]').forEach((b) => { b.classList.toggle('on', b.dataset.view === view); b.setAttribute('aria-pressed', b.dataset.view === view); });
-    document.querySelectorAll('#cwAll [data-go], #whoMenu [data-go]').forEach((b) => { b.onclick = () => go(b.dataset.go, b); });
+    document.querySelectorAll('#cwAll [data-go], #moreMenu [data-go]').forEach((b) => { b.onclick = () => go(b.dataset.go, b); });
   }
-  // Notifications are set once, so their icon is not on the page: it appears when the student taps their own name
-  const whoOpen = (on) => { $('whoMenu').hidden = !on; $('whoBtn').setAttribute('aria-expanded', String(on)); };
-  function drawWho() {
-    const s = P.state(), on = s === 'on', can = s !== 'none' && !sec; $('whoBtn').disabled = !can; if (!can) whoOpen(false);
-    $('whoMenu').innerHTML = '<button type="button" data-go="bell" aria-label="Notifications" title="Notifications"' + (on ? ' class="on"' : '') + '><svg class="ico" viewBox="0 0 24 24" aria-hidden="true">' + ICO.bell + (on ? '' : '<path d="M4 4l16 16"/>') + '</svg>' + pill(on ? ['ok', 'On'] : ['', 'Off']) + '</button>';
+  // ---------- the ⋯ menu: everything a student needs only now and then ----------
+  const menu = (on) => { $('moreMenu').hidden = !on; $('btnMore').setAttribute('aria-expanded', String(on)); };
+  function drawBell() {
+    const s = P.state(), on = s === 'on'; $('mnBell').hidden = s === 'none';
+    $('mnBell').innerHTML = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">' + ICO.bell + (on ? '' : '<path d="M4 4l16 16"/>') + '</svg><span>Notifications</span>' + pill(on ? ['ok', 'On'] : s === 'blocked' ? ['warn', 'Blocked'] : ['', 'Off']);
   }
+  /** Larger text on every student screen, also in a quiz. Remembered on this phone. */
+  function big(on) { document.documentElement.classList.toggle('big-text', on); $('btnBig').setAttribute('aria-pressed', String(on)); $('bigPill').textContent = on ? 'On' : 'Off'; $('bigPill').className = 'pill' + (on ? ' ok' : ''); }
   function go(k, b) {
-    whoOpen(false);
+    menu(false);
     if (NAME[k]) { if (!K && /^(tasks|news|private)$/.test(k)) return; sec = k; place(); scrollTo(0, 0); return; }
     const i = +k.slice(1); if (k[0] === 'n') openNote(K.notices[i], b); else if (k[0] === 't') openTask(K.tasks[i]);
     else { const q = $('quizList').querySelector('button[data-i="' + i + '"]'); if (q) q.click(); else go('quiz'); }
   }
   function place() {
     document.querySelectorAll('[data-sec]').forEach((e) => { e.hidden = e.dataset.sec !== sec; });
-    $('cwMain').hidden = !!sec; $('cwBack').hidden = !sec; $('btnTheme').hidden = $('btnLogout').hidden = !!sec; $('whoBtn').disabled = !!sec || P.state() === 'none'; if (sec) whoOpen(false); H.moved();
+    $('cwMain').hidden = !!sec; $('cwBack').hidden = !sec; $('btnMore').hidden = !!sec; if (sec) menu(false); H.moved();
   }
   // ---------- notifications, and the live class that is open now ----------
   const P = window.LecternPush, WHAT = 'You get a notification about new messages, assignments, quizzes and results. Private messages are not shown in it.';
@@ -203,12 +205,13 @@
   fromLink(); addEventListener('hashchange', () => { if (fromLink() && H && H.token()) { H.show('v-home'); refresh().catch(() => {}); } });
   window.LecternStudentClass = {
     init(host) { H = host;
-      $('whoBtn').onclick = () => whoOpen($('whoMenu').hidden);
-      document.addEventListener('click', (e) => { if (!e.target.closest('#whoBtn, #whoMenu')) whoOpen(false); });
-      document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('whoMenu').hidden) { whoOpen(false); $('whoBtn').focus(); } });
+      $('btnMore').onclick = () => menu($('moreMenu').hidden); big(get('lectern-stu-big') === '1'); window.LecternTheme.set(window.LecternTheme.get());   // the menu then says the right mode
+      $('btnBig').onclick = () => { const on = !document.documentElement.classList.contains('big-text'); put('lectern-stu-big', on ? '1' : null); big(on); };
+      document.addEventListener('click', (e) => { if (!e.target.closest('#btnMore, #moreMenu')) menu(false); });
+      document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('moreMenu').hidden) { menu(false); $('btnMore').focus(); } });
       if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('message', (e) => { if (e.data && e.data.lectern === 'new' && H.token() && !$('v-home').classList.contains('hidden') && $('overlay').classList.contains('hidden')) H.reload(); }); document.querySelectorAll('[data-view]').forEach((b) => { b.onclick = () => { view = b.dataset.view; put('lectern-stu-view', view); drawMain(); }; }); $('cwBack').onclick = () => { sec = ''; draw(); scrollTo(0, 0); }; },
     redraw() { drawMain(); place(); },
     async home() { failed = false; P.keep(H.call, H.token(), H.sid()).then((now) => { if (now && K) { drawMain(); bell(); } }); const tk = H.token(); try { await refresh(); } catch (e) { if (H.token() !== tk) return; if (!H.sessionError(e) && !K) { failed = true; drawMain(); } } clearTimeout(timer); timer = setTimeout(look, 40000); },
-    clear() { whoOpen(false); K = null; task = null; files = []; busy = false; if ($('cwAsk')) $('cwAsk').remove(); sec = ''; place(); code = ''; clearTimeout(timer); ['cwLive', 'cwBell', 'cwIn', 'cwAll', 'cwNews', 'cwPriv', 'cwTasks', 'cwAtt', 'v-note', 'v-task'].forEach((i) => { $(i).innerHTML = ''; }); try { if (navigator.clearAppBadge) navigator.clearAppBadge().catch(() => {}); } catch (e) { /* no badges here */ } },
+    clear() { menu(false); K = null; task = null; files = []; busy = false; if ($('cwAsk')) $('cwAsk').remove(); sec = ''; place(); code = ''; clearTimeout(timer); ['cwLive', 'cwBell', 'cwIn', 'cwAll', 'cwNews', 'cwPriv', 'cwTasks', 'cwAtt', 'v-note', 'v-task'].forEach((i) => { $(i).innerHTML = ''; }); try { if (navigator.clearAppBadge) navigator.clearAppBadge().catch(() => {}); } catch (e) { /* no badges here */ } },
   };
 })();

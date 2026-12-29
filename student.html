@@ -77,7 +77,7 @@
   /* no pull-to-refresh and no swipe to another page during a quiz */
   html.exam-on, body.exam-on { overscroll-behavior: none; }
   body.exam-on { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-  body.exam-on input[type=text] { user-select: text; -webkit-user-select: text; }
+  body.exam-on input[type=text], body.exam-on textarea { user-select: text; -webkit-user-select: text; }
   .quiz-card { display: flex; align-items: center; gap: 12px; }
   .quiz-card .info { flex: 1; min-width: 0; }
   .quiz-card .title { font-weight: 700; color: var(--navy); }
@@ -180,9 +180,15 @@
 <!-- HOME -->
 <section id="v-home" class="hidden" role="main">
   <div class="topbar">
-    <div class="brand"><img src="icons/lectern-l.svg" width="36" height="36" alt=""><div><span role="heading" aria-level="1">Lectern</span><br><button type="button" id="whoBtn" aria-expanded="false" aria-controls="whoMenu" disabled><small id="who" dir="auto"></small><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></button></div></div>
-    <div id="whoMenu" hidden></div>
-    <div class="stu-tools"><button class="btn ghost stu-ico" id="btnRefresh" title="Refresh" aria-label="Refresh"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.3M20 5v6h-6"/></svg></button><button class="btn ghost stu-ico" id="btnTheme" data-theme-toggle title="Light or dark" aria-label="Light or dark"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z"/></svg></button><button class="btn ghost sm" id="btnLogout">Sign out</button></div>
+    <div class="brand"><img src="icons/lectern-l.svg" width="36" height="36" alt=""><div><span role="heading" aria-level="1">Lectern</span><br><small id="who" dir="auto"></small></div></div>
+    <div class="stu-tools"><button class="btn ghost stu-ico" id="btnRefresh" title="Refresh" aria-label="Refresh"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.3M20 5v6h-6"/></svg></button><button type="button" class="btn ghost stu-ico" id="btnMore" title="Menu" aria-label="Menu" aria-expanded="false" aria-controls="moreMenu"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.2"/></svg></button></div>
+    <div id="moreMenu" hidden>
+      <button type="button" id="mnBell" data-go="bell"></button>
+      <button type="button" id="btnTheme" data-theme-toggle><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z"/></svg><span data-theme-label>Light mode</span></button>
+      <button type="button" id="btnBig" aria-pressed="false"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19 8.500 5 14 19M5 14.500h7M15.500 19l3-8 3 8M16.500 16.500h4"/></svg><span>Larger text</span><span class="pill" id="bigPill">Off</span></button>
+      <hr>
+      <button type="button" id="btnLogout"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H5v16h5M14 8l4 4-4 4M18 12H9"/></svg><span>Sign out</span></button>
+    </div>
   </div>
   <div class="wrap">
     <div class="install" id="inst" hidden></div>
@@ -293,7 +299,7 @@
 (function () {
   var S = { token: null, name: '', id: '', home: null, sel: null, paper: null, answers: {}, idx: 0,
             active: false, remaining: null, tick: null, saveT: null, saving: false, pendingSave: false,
-            away: false, backAt: 0, blurT: null, fsUsed: false };
+            away: false, backAt: 0, leaving: false, bootAt: Date.now(), blurT: null, fsUsed: false };
 
   // helpers
   function $(id) { return document.getElementById(id); }
@@ -351,6 +357,8 @@
   function closeModal() { $('overlay').classList.add('hidden'); }
   function store(k, v) { try { if (v == null) sessionStorage.removeItem(k); else sessionStorage.setItem(k, v); } catch (e) {} }
   function load(k) { try { return sessionStorage.getItem(k); } catch (e) { return null; } }
+  function lsPut(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} }
+  function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
   // A copy of the answers on the phone itself, so nothing is lost if the connection drops or the page reloads
   function keep(id, ans) { try { localStorage.setItem('lx_a_' + id, JSON.stringify({ t: Date.now(), a: ans })); } catch (e) {} }
   function kept(id) { try { var v = JSON.parse(localStorage.getItem('lx_a_' + id) || 'null'); return v && Date.now() - v.t < 864e5 ? v.a : null; } catch (e) { return null; } }
@@ -400,7 +408,7 @@
     }).catch(function (e) { $('loginErr').textContent = e; }).then(function () { busy(b, false); });
   };
   $('scode').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('btnLogin').click(); });
-  $('btnLogout').onclick = function () { if (S.token) window.LecternPush.leave(call, S.token); try { localStorage.removeItem('myhub:me'); } catch (e) {} remember(false); S.token = null; store('lx_t', null); S.home = null; S.sel = null; S.paper = null; S.answers = {}; S.name = S.id = ''; forgetClass();
+  $('btnLogout').onclick = function () { if (S.token) window.LecternPush.leave(call, S.token); try { localStorage.removeItem('myhub:me'); } catch (e) {} remember(false); S.token = null; store('lx_t', null); lsPut('lx_quiz', null); S.home = null; S.sel = null; S.paper = null; S.answers = {}; S.name = S.id = ''; forgetClass();
     ['myMarks', 'quizList', 'who', 'resTitle', 'resScore', 'resFb', 'resItems', 'loginErr', 'wm', 'exTitle', 'exQ', 'exA', 'exGrid'].forEach(function (i) { $(i).innerHTML = ''; }); $('sid').value = ''; $('scode').value = '';
     window.LecternStudentClass.clear(); show('v-login'); };
   $('btnRefresh').onclick = function () { var b = this; if (b.disabled) return; busy(b, true); loadHome().then(function () { busy(b, false); }); };
@@ -439,7 +447,7 @@
       show('v-home'); window.LecternStudentClass.redraw();
       loadMarks(); window.LecternStudentClass.home();
       // the page was reloaded in the middle of a quiz: go straight back to it
-      var was = load('lx_quiz'); store('lx_quiz', null);
+      var was = lsGet('lx_quiz');
       var q = was && h.quizzes.filter(function (x) { return x.state === 'in_progress' && was === h.id + '|' + x.quizId; })[0];
       if (q) { openIntro(q); q.needsCode = false; $('btnStart').click(); }
     }).catch(function (e) {
@@ -523,7 +531,10 @@
       renderGrid(); renderQ();
       show('v-exam');
       quizOn(true);
-      S.active = true; store('lx_quiz', S.id + '|' + S.sel.quizId); spare();
+      S.active = true; lsPut('lx_quiz', S.id + '|' + S.sel.quizId); spare();
+      // a quick reload is forgiven; closing the page and coming back later counts as leaving
+      var left = +lsGet('lx_left_' + p.attemptId); lsPut('lx_left_' + p.attemptId, null);
+      if (left && S.bootAt - left > 15000) { S.away = false; S.backAt = 0; reportExit('closed the page'); }
       startTimer();
     }).catch(function (e) {
       exitFullscreen();
@@ -703,7 +714,7 @@
 
   function stopExam() {
     S.active = false; S.ending = false; clearInterval(S.tick); clearInterval(S.beat); clearTimeout(S.saveT); clearTimeout(S.blurT); clearTimeout(S.retryT);
-    quizOn(false); store('lx_quiz', null); exitFullscreen();
+    quizOn(false); clearTimeout(S.fullT); if (S.paper) lsPut('lx_left_' + S.paper.attemptId, null); lsPut('lx_quiz', null); exitFullscreen();
   }
   function endExam(status) { if (S.paper) unkeep(S.paper.attemptId); stopExam(); closeModal(); finishView(status); }
   window.addEventListener('online', function () { if (S.active) saveNow(); });
@@ -748,7 +759,15 @@
     }).catch(function (e) { S.away = false; sessionError(e); });
   }
   document.addEventListener('visibilitychange', function () {
-    if (document.hidden) reportExit('left the app/tab'); else cameBack();
+    if (document.hidden) { if (!S.leaving) reportExit('left the app/tab'); return; }
+    if (S.leaving) { S.leaving = false; if (S.paper) lsPut('lx_left_' + S.paper.attemptId, null); reportExit('left the app/tab'); }   // it was not a reload after all
+    cameBack();
+  });
+  // The page is closing or reloading. Which one it was is only known when it opens again (see startQuiz).
+  window.addEventListener('pagehide', function () {
+    if (!S.active || S.away) return;
+    S.leaving = true; lsPut('lx_left_' + S.paper.attemptId, Date.now());
+    call('logExit', S.token, S.paper.attemptId, 'closed or reloaded the page', false).catch(function () {});
   });
   // Losing focus while the page stays visible (e.g. a pop-up or split screen) is logged for the
   // teacher but not counted: inside Google's web-app frame it also happens on ordinary taps.
@@ -763,7 +782,13 @@
   });
   window.addEventListener('focus', function () { clearTimeout(S.blurT); });
   document.addEventListener('fullscreenchange', function () {
-    if (S.active && S.fsUsed && !document.fullscreenElement && !document.hidden) reportExit('left full screen');
+    if (document.fullscreenElement) { clearTimeout(S.fullT); return; }
+    if (!S.active || !S.fsUsed || document.hidden || S.away || S.ending) return;
+    // It is easy to leave full screen by accident (Back, a swipe): there are 10 seconds to return
+    modal('<h2>Go back to full screen</h2><p>Tap the button now to continue your quiz. After 10 seconds this is recorded as leaving the exam screen.</p><div class="actions"><button class="btn" id="mFull">Return to exam</button></div>');
+    $('mFull').onclick = function () { clearTimeout(S.fullT); closeModal(); enterFullscreen(); };
+    call('logExit', S.token, S.paper.attemptId, 'full screen closed', false).catch(function () {});
+    clearTimeout(S.fullT); S.fullT = setTimeout(function () { if (S.active && !document.fullscreenElement) { S.backAt = 0; reportExit('left full screen'); } }, 10000);
   });
   ['copy', 'cut', 'paste', 'contextmenu', 'dragstart'].forEach(function (ev) {
     document.addEventListener(ev, function (e) { if (S.active) e.preventDefault(); });

@@ -6,7 +6,8 @@
   let lang = 'en'; try { if (localStorage.getItem(KEY) === 'ku') lang = 'ku'; } catch (e) { /* storage blocked */ }
   const T = {
     'Sign in with the student ID and code your teacher gave you.': 'بە ناسنامەی قوتابی و ئەو کۆدەی مامۆستا پێی داویت بچۆ ژوورەوە.',
-    'You are still in the quiz. Press Submit when you finish.': 'هێشتا لە کویزەکەدایت. کە تەواو بوویت، دوگمەی ناردن دابگرە.',
+    'You are still in the quiz. Press Submit when you finish.': 'هێشتا لە کویزەکەدایت. کاتێک تەواو بوویت، دوگمەی «ناردنی کویز» دابگرە.',
+    'Go back to full screen': 'بگەڕێوە بۆ شاشەی تەواو', 'Tap the button now to continue your quiz. After 10 seconds this is recorded as leaving the exam screen.': 'ئێستا دوگمەکە دابگرە بۆ بەردەوامبوون لە کویزەکەت. دوای ١٠ چرکە وەک دەرچوون لە شاشەی کویز تۆمار دەکرێت.', 'Light mode': 'دۆخی ڕووناک', 'Dark mode': 'دۆخی تاریک', 'Larger text': 'دەقی گەورەتر', 'Blocked': 'ڕێگەپێنەدراوە',
     'Student ID': 'ناسنامەی قوتابی', 'Code': 'کۆد', 'Sign in': 'چوونەژوورەوە', 'Refresh': 'نوێکردنەوە', 'Sign out': 'چوونەدەرەوە',
     'Student ID or code is incorrect.': 'ناسنامە یان کۆدەکە هەڵەیە.', 'Enter your student ID and code.': 'ناسنامەی قوتابی و کۆدەکەت بنووسە.',
     'Live class': 'وانەی ڕاستەوخۆ', 'Type the code on the screen, or scan the QR code with your camera.': 'کۆدی سەر شاشەکە بنووسە، یان بە کامێرا کۆدی QR سکان بکە.', 'Join': 'بەشداربە',

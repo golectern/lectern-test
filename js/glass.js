@@ -146,7 +146,7 @@
     // Esc must not throw away a text that was just written: the first press asks, the second one closes
     document.addEventListener('cancel', (e) => {
       const d = e.target; if (!d.matches || !d.matches('dialog') || d.dataset.sure) return;
-      if (![...d.querySelectorAll('input[type=text], textarea')].some((x) => x.value.trim() && x.value !== x.defaultValue)) return;
+      if (![...d.querySelectorAll('input[type=text], input[type=number], input[type^=date], textarea')].some((x) => x.value !== x.defaultValue) && ![...d.querySelectorAll('form select')].some((x) => x.selectedIndex !== Math.max(0, [...x.options].findIndex((o) => o.defaultSelected))) && ![...d.querySelectorAll('form input[type=checkbox]')].some((x) => x.checked !== x.defaultChecked)) return;
       e.preventDefault(); d.dataset.sure = '1'; setTimeout(() => { delete d.dataset.sure; }, 4000);
       let p = d.querySelector('.esc-note'); if (!p) { p = document.createElement('p'); p.className = 'esc-note'; p.setAttribute('role', 'alert'); d.append(p); }
       p.textContent = 'Not saved yet. Press Esc again to close without saving.'; p.scrollIntoView({ block: 'nearest' }); setTimeout(() => p.remove(), 4000);
