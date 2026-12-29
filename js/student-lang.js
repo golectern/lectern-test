@@ -6,6 +6,7 @@
   let lang = 'en'; try { if (localStorage.getItem(KEY) === 'ku') lang = 'ku'; } catch (e) { /* storage blocked */ }
   const T = {
     'Sign in with the student ID and code your teacher gave you.': 'بە ناسنامەی قوتابی و ئەو کۆدەی مامۆستا پێی داویت بچۆ ژوورەوە.',
+    'You are still in the quiz. Press Submit when you finish.': 'هێشتا لە کویزەکەدایت. کە تەواو بوویت، دوگمەی ناردن دابگرە.',
     'Student ID': 'ناسنامەی قوتابی', 'Code': 'کۆد', 'Sign in': 'چوونەژوورەوە', 'Refresh': 'نوێکردنەوە', 'Sign out': 'چوونەدەرەوە',
     'Student ID or code is incorrect.': 'ناسنامە یان کۆدەکە هەڵەیە.', 'Enter your student ID and code.': 'ناسنامەی قوتابی و کۆدەکەت بنووسە.',
     'Live class': 'وانەی ڕاستەوخۆ', 'Type the code on the screen, or scan the QR code with your camera.': 'کۆدی سەر شاشەکە بنووسە، یان بە کامێرا کۆدی QR سکان بکە.', 'Join': 'بەشداربە',
