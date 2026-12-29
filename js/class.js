@@ -3,16 +3,24 @@
   'use strict';
   const L = window.Logic, CLASS = 'lectern-class-v1', $ = (s, r) => (r || document).querySelector(s), $$ = (s, r) => [...(r || document).querySelectorAll(s)];
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's'), ask = (fn, ...a) => window.LecternSync.ask(fn, ...a);
+  const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's'), ask = (fn, ...a) => window.LecternSync.ask(fn, ...a).catch((e) => { throw /^Unknown request/.test(e.message) && /Exit|Word|Care|Comments/.test(fn) ? new Error('This part needs the new online script. Paste the new “Class” file into Apps Script first.') : e; });
   const when = (t) => (t ? new Date(t).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
   const local = (t) => { if (!t) return ''; const d = new Date(t - new Date(t).getTimezoneOffset() * 60000); return d.toISOString().slice(0, 16); };
   const tight = (g) => L.clean(g).toUpperCase().replace(/\s+/g, ''), nl = (s) => esc(s).replace(/\n/g, '<br>');
-  const TABS = { tasks: 'Assignments', news: 'Announcements', private: 'Private messages' };
+  const TABS = { tasks: 'Assignments', news: 'Announcements', private: 'Private<span class="big-only"> messages</span>', exit: 'Exit tickets', words: 'Words', care: 'Who needs help' };
   const VAN = { '': 'Stays until you delete it', read: 'Disappears once it has been read', day: 'Disappears one day after it is read' };
   const REP = { '': 'No replies', private: 'Private replies, only you see them', class: 'Class comments, everyone sees them', both: 'The student chooses: private or class' };
   const seenKey = 'lectern-talk-seen', seen = () => { try { return JSON.parse(localStorage.getItem(seenKey)) || {}; } catch (e) { return {}; } }, fresh = (n) => (n.said || []).filter((x) => x > (seen()[n.id] || 0)).length;
-  const CHIPS = ['Correct, and clearly explained.', 'Right idea. Add an example to support it.', 'Give a reason: say why.', 'Check your verb tense.', 'Answer the question more directly.'];
+  let CHIPS = ['Correct, and clearly explained.', 'Right idea. Add an example to support it.', 'Give a reason: say why.', 'Check your verb tense.', 'Answer the question more directly.'];
 
+  const EXIT_Q = ['What did you learn today?', 'What is still unclear?'], exitKey = 'lectern-exit-q', lastQ = () => { try { const q = JSON.parse(localStorage.getItem(exitKey)); return Array.isArray(q) && q[0] ? q : EXIT_Q; } catch (e) { return EXIT_Q; } };
+  const ENDS = [['15', 'In 15 minutes'], ['30', 'In 30 minutes'], ['60', 'In one hour'], ['day', 'At the end of today'], ['next', 'At the end of tomorrow']];
+
+  const CHIP_KEY = 'lectern-comments', RUB = { Writing: [['Content', 5], ['Organisation', 5], ['Vocabulary', 5], ['Grammar', 5]], Speaking: [['Fluency', 5], ['Pronunciation', 5], ['Vocabulary', 5], ['Grammar', 5]] };
+  let chipsLoaded = false, chipEdit = false, V = null, wkey = '';
+  const FN = { tasks: 'teacherTasks', exit: 'teacherExits', words: 'teacherWordSets', care: 'teacherCare' };
+  const NEED = { absent: 3, missing: 2, mark: 50 }, needKey = 'lectern-need', need = () => { try { return Object.assign({}, NEED, JSON.parse(localStorage.getItem(needKey))); } catch (e) { return NEED; } };
+  let X = null, xview = 'q', names = true, xkey = '', xtimer = 0, start = location.hash === '#exit-new'; if (start) history.replaceState(null, '', '#exit');
   let D, tab = TABS[location.hash.slice(1)] ? location.hash.slice(1) : 'tasks', cid = '', list = null, W = null, at = -1, err = '', filter = 'all';
   const load = () => { try { const r = localStorage.getItem(CLASS); D = r ? L.checkData(JSON.parse(r)) : window.sampleData(); } catch (e) { D = window.sampleData(); } };
   load(); addEventListener('storage', (e) => { if (e.key === CLASS) load(); });
@@ -31,6 +39,10 @@
   const groupSel = (on) => sel('group', [['ALL', 'All groups']].concat(course().groups.map((g) => [tight(g), 'Group ' + g])), on || 'ALL');
   const sw = (name, on, t, s) => '<label class="sw"><input type="checkbox" name="' + name + '"' + (on ? ' checked' : '') + '><span><b>' + t + '</b>' + (s ? '<small>' + s + '</small>' : '') + '</span></label>';
   function save(name, data, type) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type: type || 'application/octet-stream' })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 8000); }
+  function excel(rows, widths, sheet, name) {
+    const s = document.createElement('script'); s.src = 'vendor/xlsx.full.min.js'; s.onerror = () => toast('Excel could not be loaded. Please try again.');
+    s.onload = () => { const E = window.XLSX, ws = E.utils.aoa_to_sheet(rows), wb = E.utils.book_new(); ws['!cols'] = widths.map((wch) => ({ wch })); E.utils.book_append_sheet(wb, ws, sheet); save(name.replace(/[\\/:*?"<>|]/g, ' ') + '.xlsx', E.write(wb, { type: 'array', bookType: 'xlsx' })); }; document.head.append(s);
+  }
   const bytes = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
 
   // ---------- frame ----------
@@ -39,10 +51,13 @@
     $('#top').innerHTML = '<button class="btn icon menu" data-act="menu" aria-label="Open menu"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><h1>Work and messages</h1>' + (c ? '<div class="where"><select data-chg="course" aria-label="Course">' + D.courses.map((x) => '<option value="' + esc(x.id) + '"' + (x.id === cid ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('') + '</select></div>' : '');
     if (!c) { $('#main').innerHTML = empty('Add your first course to begin.', '<a class="btn pri" href="index.html#list">Open class list</a>'); return; }
     if (W) { $('#main').innerHTML = workPage(); return; }
+    if (X) { $('#main').innerHTML = exitPage(); return; }
+    if (V) { $('#main').innerHTML = wordPage(); return; }
     $('#main').innerHTML = '<div class="stack"><div class="row between"><div class="seg" role="group" aria-label="Show">' + Object.keys(TABS).map((k) => '<button data-act="tab" data-k="' + k + '" class="' + (k === tab ? 'on' : '') + '" aria-pressed="' + (k === tab) + '">' + TABS[k] + '</button>').join('') + '</div>' +
-      '<button class="btn pri" data-act="new">' + { tasks: 'New assignment', news: 'New announcement', private: 'New message' }[tab] + '</button></div>' +
+      (tab === 'care' ? '' : '<button class="btn pri" data-act="new">' + { tasks: 'New assignment', news: 'New announcement', private: 'New message', exit: 'New exit ticket', words: 'New word list' }[tab] + '</button>') + '</div>' +
       (window.LecternApi.online ? '' : '<p class="note"><span><b>Practice mode.</b> Students can see these on their own phones after Lectern is online.</span></p>') +
       (err ? empty(esc(err), '<button class="btn" data-act="again">Try again</button>') : !list ? '<div class="card empty"><p>Loading…</p></div>' : PAGE[tab]()) + '</div>';
+    { const on = $('main .seg .on'); if (on && on.offsetLeft + on.offsetWidth > on.parentNode.clientWidth) on.parentNode.scrollLeft = on.offsetLeft - 20; }
   }
   const PAGE = {
     tasks: () => (!list.length ? empty('No assignments in this course yet. Students can send text, a link or files, and you mark them here.') : '<div class="cards">' + list.map((t) => '<article class="card wk"><header><h2 dir="auto">' + esc(t.title) + '</h2>' + (t.open ? '' : pill('', 'Hidden')) + (t.toMark ? pill('L', t.toMark + ' to mark') : '') + '</header>' +
@@ -51,6 +66,11 @@
       '<div class="row"><button class="btn pri" data-act="work" data-id="' + t.id + '">Open work</button><button class="btn" data-act="edit" data-id="' + t.id + '">Edit</button><button class="btn quiet bad" data-act="del-task" data-id="' + t.id + '">Delete</button></div></article>').join('') + '</div>'),
     news: () => notes(list.filter((n) => !n.one), 'No announcements yet. They appear at the top of students\u2019 pages.'),
     private: () => notes(list.filter((n) => n.one), 'No private messages yet. Only the student you choose can see each one.'),
+    words: () => (!list.length ? empty('No word lists yet. Paste the words of the week with their meanings. Students practise them for a few minutes a day, and difficult words come back sooner.') : '<div class="cards">' + list.map((x) => '<article class="card wk"><header><h2 dir="auto">' + esc(x.title) + '</h2>' + (x.open ? '' : pill('', 'Hidden')) + '</header><p class="muted small">' + esc(gname(x.group)) + ' · ' + plural(x.words.length, 'word') + ' · ' + when(x.at) + '</p><p class="body" dir="auto">' + esc(x.words.slice(0, 8).map((w) => w.w).join(', ')) + (x.words.length > 8 ? '…' : '') + '</p>' + meter(x.sent, x.total, 'practised') +
+      '<div class="row"><button class="btn pri" data-act="words" data-id="' + esc(x.id) + '">See progress</button><button class="btn" data-act="edit-words" data-id="' + esc(x.id) + '">Edit</button><button class="btn quiet bad" data-act="del-words" data-id="' + esc(x.id) + '">Delete</button></div></article>').join('') + '</div>'),
+    care: () => carePage(),
+    exit: () => (!list.length ? empty('No exit tickets yet. At the end of a class, students answer one or two short questions on their phones.') : '<div class="cards">' + list.map((x) => '<article class="card wk"><header><h2>' + when(x.at) + '</h2>' + (x.open ? pill('P', 'Open') : '') + '</header><p class="muted small">' + esc(gname(x.group)) + (x.open ? ' · Closes ' + when(x.until) : '') + '</p><p class="body" dir="auto">' + esc(x.q1) + (x.q2 ? '<br>' + esc(x.q2) : '') + '</p>' + meter(x.sent, x.total) +
+      '<div class="row"><button class="btn pri" data-act="exit" data-id="' + esc(x.id) + '">Open answers</button><button class="btn quiet bad" data-act="del-exit" data-id="' + esc(x.id) + '">Delete</button></div></article>').join('') + '</div>'),
   };
   const notes = (l, none) => (!l.length ? empty(none) : '<div class="cards">' + l.map((n) => {
     const over = n.until && n.until < Date.now(), gone = n.one && n.readAt && (n.vanish === 'read' || (n.vanish === 'day' && Date.now() > n.readAt + 864e5));
@@ -59,6 +79,61 @@
       '<p class="muted small">' + when(n.at) + (n.one ? '' : ' · ' + (n.course === '*' ? 'All courses' : esc(gname(n.group)))) + (n.vanish ? ' · ' + VAN[n.vanish] : '') + (n.until ? ' · Until ' + when(n.until) : '') + (n.one && n.readAt ? ' · Opened ' + when(n.readAt) : '') + '</p>' +
       '<div class="row">' + (n.one ? '' : '<button class="btn" data-act="reads" data-id="' + n.id + '">Read by ' + n.read + ' of ' + n.total + '</button>') + (n.replies || n.talk ? '<button class="btn' + (fresh(n) ? ' pri' : '') + '" data-act="talk" data-id="' + n.id + '">' + (n.one ? 'Replies' : 'Comments') + ' (' + (n.talk || 0) + ')</button>' : '') + '<button class="btn" data-act="edit-note" data-id="' + n.id + '">Edit</button><button class="btn quiet bad" data-act="del-note" data-id="' + n.id + '">Delete</button></div></article>';
   }).join('') + '</div>');
+
+  // ---------- who needs help ----------
+  function carePage() {
+    const n = need(), days = Object.values((D.att || {})[cid] || {}), num = (k, t, u) => '<label>' + t + '<input type="number" data-chg="need" data-k="' + k + '" min="1" max="' + (k === 'mark' ? 100 : 30) + '" value="' + n[k] + '">' + u + '</label>';
+    const l = list.map((s) => {
+      const gone = days.filter((d) => { const k = Object.keys(d).find((i) => i.toUpperCase() === s.sid.toUpperCase()); return k && d[k] === 'A'; }).length, avg = s.marks.length ? Math.round(s.marks.reduce((a, m) => a + m.v / m.max * 100, 0) / s.marks.length) : null, why = [];
+      if (gone >= n.absent) why.push(['A', 'Absent ' + plural(gone, 'time'), '']);
+      if (s.missing.length >= n.missing) why.push(['L', plural(s.missing.length, 'missing assignment'), s.missing.join(' · ')]);
+      if (avg !== null && avg < n.mark) why.push(['L', 'Quiz average ' + avg + '%', s.marks.map((m) => m.t + ': ' + m.v + ' / ' + m.max).join(' · ')]);
+      return { s, why, gone };
+    }).filter((x) => x.why.length).sort((a, b) => b.why.length - a.why.length || b.gone - a.gone || a.s.name.localeCompare(b.s.name));
+    return '<div class="card stack"><div class="needs">' + num('absent', 'Absent', 'times or more') + num('missing', 'Missing', 'assignments or more') + num('mark', 'Quiz average under', '%') + '</div><p class="muted small">Absences are counted from the attendance on this device. Only approved quiz marks count. Students do not see this list.</p>' +
+      (l.length ? '<h2>' + plural(l.length, 'student') + '</h2><ul class="xa">' + l.map(({ s, why }) => '<li class="carer"><div><b dir="auto">' + esc(s.name) + '</b> <small class="muted">' + esc(s.sid) + ' · ' + esc(s.group) + '</small><div class="row">' + why.map(([c, t]) => pill(c, t)).join('') + '</div>' + why.filter((w) => w[2]).map((w) => '<p class="muted small" dir="auto">' + esc(w[2]) + '</p>').join('') + '</div><button class="btn" data-act="write" data-sid="' + esc(s.sid) + '">Write to this student</button></li>').join('') + '</ul>' : '<p>Nobody is on this list now.</p>') + '</div>';
+  }
+  // ---------- word lists ----------
+  /** One word on each line. Accepts a paste from Excel, or signs between the parts: | = - */
+  function readWords(text) {
+    const words = [], bad = [];
+    String(text).split(/\r?\n/).map((x) => x.trim()).filter(Boolean).forEach((x) => { const p = (/\t/.test(x) ? x.split(/\t+/) : /\|/.test(x) ? x.split('|') : / = /.test(x) ? x.split(' = ') : x.split(/ [-–—] | ?: /)).map((y) => y.trim()); if (p[0] && p[1]) words.push({ w: p[0], m: p[1], x: p.slice(2).join(' - ') }); else bad.push(x); });
+    return { words, bad };
+  }
+  const wordNote = () => { const e = $('#wNote'); if (!e) return; const r = readWords($('#dlg [name=words]').value); e.textContent = plural(r.words.length, 'word') + ' ready' + (r.bad.length ? '. Without a meaning: ' + r.bad.slice(0, 3).join(', ') + (r.bad.length > 3 ? '…' : '') : ''); };
+  function wordDlg(x) {
+    wkey = Math.random().toString(36).slice(2) + Date.now().toString(36); const t = x ? x.words.map((w) => [w.w, w.m].concat(w.x ? [w.x] : []).join(' | ')).join('\n') : '';
+    dialog('<form data-form="words" data-id="' + esc(x ? x.id : '') + '"><h2>' + (x ? 'Edit word list' : 'New word list') + '</h2><p class="muted small" dir="auto">' + esc(course().name) + '</p><label class="f">Title<input type="text" name="title" dir="auto" maxlength="120" required value="' + esc(x ? x.title : '') + '" placeholder="Unit 3: Travel"></label><label class="f">Words, one on each line<textarea name="words" data-inp="words" dir="auto" rows="9" required placeholder="journey | a trip from one place to another | The journey takes two hours.">' + esc(t) + '</textarea></label><p class="small muted">Write the word, its meaning and an example (optional), with | between them. You can also paste two or three columns from Excel.</p><p class="small" id="wNote" role="status"></p><label class="f">For' + groupSel(x ? x.group : 'ALL') + '</label>' + sw('open', x ? x.open : true, 'Students can see it', '') + foot(x ? 'Save' : 'Create') + '</form>'); wordNote();
+  }
+  function wordPage() {
+    const t = V.set, hard = V.words.map((c) => Object.assign({}, c, t.words.find((w) => w.i === c.i), { n: c.right + c.wrong })).sort((a, b) => (b.n ? b.wrong / b.n : -1) - (a.n ? a.wrong / a.n : -1) || b.n - a.n), did = V.rows.filter((r) => r.last), none = V.rows.filter((r) => !r.last);
+    return '<div class="stack"><div class="card stack"><div><button class="btn quiet back" data-act="wordsets">‹ All word lists</button><h2 dir="auto">' + esc(t.title) + '</h2><p class="muted small">' + esc(gname(t.group)) + ' · ' + plural(t.words.length, 'word') + '</p></div>' + meter(did.length, V.rows.length, 'practised') + '<div class="xqs"><section class="xq"><h3>Hardest words first</h3><ul class="xa">' + hard.map((w) => '<li class="carer"><div><b dir="auto">' + esc(w.w) + '</b><small class="muted" dir="auto">' + esc(w.m) + '</small></div>' + (w.n ? pill(w.wrong / w.n >= 0.4 ? 'A' : w.wrong / w.n >= 0.2 ? 'L' : 'P', Math.round(w.wrong / w.n * 100) + '% wrong') : pill('', 'Not practised')) + '</li>').join('') + '</ul></section>' +
+      '<section class="xq"><h3>Students</h3><ul class="xa">' + did.sort((a, b) => b.known - a.known || b.days - a.days).map((r) => '<li class="carer"><div><b dir="auto">' + esc(r.name) + '</b><small class="muted" dir="auto">Practised on ' + plural(r.days, 'day') + ' · last ' + when(r.last) + '</small></div>' + pill('P', r.known + ' of ' + t.words.length + ' known well') + '</li>').join('') + none.map((r) => '<li class="carer"><div><b dir="auto">' + esc(r.name) + '</b></div>' + pill('', 'Not yet') + '</li>').join('') + '</ul><p class="small muted">“Known well” means three good answers on different days.</p></section></div></div></div>';
+  }
+  // ---------- exit tickets ----------
+  const meter = (n, of, did = 'answered') => '<div class="meter" role="img" aria-label="' + n + ' of ' + of + ' ' + did + '"><i style="width:' + (of ? n / of * 100 : 0) + '%"></i></div><p class="small"><b>' + n + '</b> of ' + of + ' ' + did + '</p>';
+  function exitPage() {
+    const t = X.exit, got = X.rows.filter((r) => r.at), none = X.rows.filter((r) => !r.at), who = (r) => '<small class="muted" dir="auto">' + esc(r.name) + '</small>', said = (s) => '<p class="said" dir="auto">' + nl(s) + '</p>';
+    const byQ = (q, k) => { const l = got.filter((r) => r[k]); return '<section class="xq"><h3 dir="auto">' + esc(q) + '</h3>' + (l.length ? '<ul class="xa">' + l.map((r) => '<li>' + said(r[k]) + (names ? who(r) : '') + '</li>').join('') + '</ul>' : '<p class="muted">No answers yet.</p>') + '</section>'; };
+    const body = xview === 'q' ? '<div class="xqs">' + byQ(t.q1, 'a1') + (t.q2 ? byQ(t.q2, 'a2') : '') + '</div>'
+      : xview === 's' ? (got.length ? '<ul class="xa">' + got.map((r) => '<li><b dir="auto">' + esc(r.name) + '</b> <small class="muted">' + esc(r.group) + ' · ' + when(r.at) + '</small>' + [['q1', 'a1'], ['q2', 'a2']].filter(([q]) => t[q]).map(([q, a]) => '<small class="muted" dir="auto">' + esc(t[q]) + '</small>' + (r[a] ? said(r[a]) : '<p class="muted">–</p>')).join('') + '</li>').join('') + '</ul>' : '<p class="muted">No answers yet.</p>')
+        : none.length ? '<ul class="list one">' + none.map((r) => '<li><div class="who"><b dir="auto">' + esc(r.name) + '</b><span>' + esc(r.sid) + ' · ' + esc(r.group) + '</span></div></li>').join('') + '</ul>' : '<p class="muted">Everyone has answered.</p>';
+    return '<div class="stack"><div class="card stack"><div class="row between"><div><button class="btn quiet back" data-act="exits">‹ All exit tickets</button><h2>' + when(t.at) + '</h2><p class="muted small">' + esc(gname(t.group)) + (t.open ? ' · Closes ' + when(t.until) : ' · Closed') + '</p></div>' + (t.open ? '<button class="btn" data-act="exit-close">Close now</button>' : '') + '</div>' + meter(got.length, X.rows.length) +
+      '<div class="row between"><div class="seg" role="group" aria-label="Show">' + [['q', 'Questions'], ['s', 'Students'], ['n', 'Not answered (' + none.length + ')']].map(([k, n]) => '<button data-act="xview" data-k="' + k + '" class="' + (xview === k ? 'on' : '') + '" aria-pressed="' + (xview === k) + '">' + n + '</button>').join('') + '</div>' +
+      '<div class="row">' + (xview === 'q' ? '<button class="btn" data-act="names" aria-pressed="' + !names + '">' + (names ? 'Hide names' : 'Show names') + '</button>' : '') + '<button class="btn" data-act="exit-sheet">Excel</button></div></div>' + body + '</div></div>';
+  }
+  function exitDlg() {
+    const q = lastQ(); xkey = Math.random().toString(36).slice(2) + Date.now().toString(36);
+    dialog('<form data-form="exit"><h2>Exit ticket</h2><p class="muted small" dir="auto">' + esc(course().name) + '</p><label class="f">First question<input type="text" name="q1" dir="auto" maxlength="200" required value="' + esc(q[0]) + '"></label><label class="f">Second question (optional)<input type="text" name="q2" dir="auto" maxlength="200" value="' + esc(q[1] || '') + '"></label>' +
+      (q.join('|') === EXIT_Q.join('|') ? '' : '<div><button type="button" class="btn sm" data-act="exit-usual">Use the two usual questions</button></div>') + '<div class="duo"><label class="f">For' + groupSel('ALL') + '</label><label class="f">Closes' + sel('end', ENDS, '30') + '</label></div>' + foot('Open for students') + '</form>');
+  }
+  /** While the answers are on the screen, new ones appear by themselves. */
+  async function watch() {
+    clearTimeout(xtimer); if (!X) return; xtimer = setTimeout(watch, 12000);
+    if (document.hidden || $('#dlg').open || X.exit.until + 36e5 < Date.now()) return;
+    const id = X.exit.id; try { const n = await ask('teacherExitAnswers', id); if (X && X.exit.id === id && JSON.stringify(n) !== JSON.stringify(X)) { X = n; draw(); } } catch (e) { /* the next look tries again */ }
+  }
+  async function openExit(id) { X = await ask('teacherExitAnswers', id); xview = 'q'; draw(); scrollTo(0, 0); clearTimeout(xtimer); xtimer = setTimeout(watch, 12000); }
 
   // ---------- marking ----------
   const state = (r) => (!r.work ? ['', 'Not sent'] : r.returned ? ['P', 'Returned'] : r.mark !== null || r.comment ? ['E', 'Marked'] : ['L', 'To mark']);
@@ -71,34 +146,58 @@
       '<div class="seg" role="group" aria-label="Show">' + [['all', 'All'], ['mark', 'To mark'], ['sent', 'Sent'], ['none', 'Not sent']].map(([k, n]) => '<button data-act="filter" data-k="' + k + '" class="' + (filter === k ? 'on' : '') + '">' + n + '</button>').join('') + '</div>' +
       '<ul class="list one">' + rows().map((r) => { const s = state(r), i = W.rows.indexOf(r); return '<li><div class="who"><b dir="auto">' + esc(r.name) + '</b><span>' + esc(r.sid) + ' · ' + esc(r.group) + (r.work ? ' · ' + when(r.work.at) + (r.work.late ? ' · <b class="lt">Late</b>' : '') : '') + '</span></div>' + (r.mark !== null ? '<b class="num">' + r.mark + (t.outOf ? ' / ' + t.outOf : '') + '</b>' : '') + pill(s[0], s[1]) + '<button class="btn" data-act="mark" data-i="' + i + '">' + (r.work ? 'Open' : 'Mark') + '</button></li>'; }).join('') + '</ul>' + (rows().length ? '' : '<p class="muted">Nobody here.</p>') + '</div></div>';
   }
+  const chipRow = () => '<div class="chips" id="chips">' + CHIPS.map((c, i) => '<button type="button" class="btn sm" dir="auto" data-act="' + (chipEdit ? 'chip-del' : 'chip') + '" data-i="' + i + '"' + (chipEdit ? ' aria-label="Delete: ' + esc(c) + '"' : '') + '>' + esc(c) + (chipEdit ? ' ✕' : '') + '</button>').join('') + '</div><div class="row"><button type="button" class="btn sm quiet" data-act="chip-save">Save my comment for next time</button><button type="button" class="btn sm quiet" data-act="chip-edit" aria-pressed="' + chipEdit + '">' + (chipEdit ? 'Done' : 'Remove saved comments') + '</button></div>';
+  const redoChips = () => { const e = $('#chipBox'); if (e) e.innerHTML = chipRow(); };
+  /** Saved comments are kept online, so the phone and the computer show the same list. */
+  async function loadChips() {
+    if (chipsLoaded) return; let l = null;
+    try { l = await ask('teacherComments'); chipsLoaded = true; } catch (e) { try { l = JSON.parse(localStorage.getItem(CHIP_KEY)); } catch (x) { l = null; } }
+    if (Array.isArray(l)) CHIPS = l;
+  }
+  async function keepChips(l) {
+    const old = CHIPS; CHIPS = l; redoChips();
+    try { CHIPS = await ask('teacherSaveComments', l); } catch (e) { if (/full/.test(e.message)) { CHIPS = old; redoChips(); throw e; } }
+    try { localStorage.setItem(CHIP_KEY, JSON.stringify(CHIPS)); } catch (e) { /* storage blocked */ }
+    redoChips();
+  }
+  function sumParts() {
+    const l = $$('#dlg [name=part]'); if (!l.length) return; const m = $('#dlg [name=mark]'), set = l.filter((i) => i.value !== '');
+    if (set.length) m.value = Math.round(set.reduce((n, i) => n + Number(i.value), 0) * 100) / 100;
+  }
   function markDlg(i) {
-    at = i; const r = W.rows[i], w = r.work, t = W.task;
+    at = i; chipEdit = false; const r = W.rows[i], w = r.work, t = W.task;
     dialog('<form data-form="mark" class="mk"><h2 dir="auto">' + esc(r.name) + '</h2>' + (w ? '<p class="muted small">Sent ' + when(w.at) + (w.late ? ' · <b class="lt">Late</b>' : '') + '</p>' + (w.text ? '<div class="sentwork" dir="auto">' + nl(w.text) + '</div>' : '') + (w.link ? '<p><a href="' + esc(w.link) + '" target="_blank" rel="noopener noreferrer">' + esc(w.link) + '</a></p>' : '') +
       (w.files.length ? '<div class="files">' + w.files.map((f) => '<button type="button" class="btn" data-act="file" data-f="' + esc(f.fid) + '"><span dir="auto">' + esc(f.name) + '</span><small>' + size(f.size) + '</small></button>').join('') + '</div><div id="look"></div>' : '') : '<p class="muted">This student has not sent anything. You can still give a mark or a comment.</p>') +
-      '<label class="f">Mark' + (t.outOf ? ' out of ' + t.outOf : '') + '<input type="number" name="mark" step="0.25" min="0"' + (t.outOf ? ' max="' + t.outOf + '"' : '') + ' inputmode="decimal" value="' + (r.mark === null ? '' : r.mark) + '"></label><label class="f">Comment for this student<textarea name="comment" dir="auto" rows="3">' + esc(r.comment) + '</textarea></label>' +
-      '<div class="chips">' + CHIPS.map((c) => '<button type="button" class="btn sm" data-act="chip" data-c="' + esc(c) + '">' + esc(c) + '</button>').join('') + '</div>' + (r.returned ? '<p class="small muted">Already returned. The student sees changes at once.</p>' : '<p class="small muted">The student sees this after you return it.</p>') +
+      ((t.rubric || []).length ? '<fieldset class="crit"><legend>Marking criteria</legend>' + t.rubric.map((c, k) => '<label><span dir="auto">' + esc(c.n) + '</span><input type="number" name="part" min="0" max="' + c.p + '" step="0.25" inputmode="decimal" value="' + (r.parts ? r.parts[k] : '') + '"><small>/ ' + c.p + '</small></label>').join('') + '</fieldset>' : '') +
+      '<label class="f">Mark' + (t.outOf ? ' out of ' + t.outOf : '') + '<input type="number" name="mark" step="0.25" min="0"' + (t.outOf ? ' max="' + t.outOf + '"' : '') + ' inputmode="decimal"' + ((t.rubric || []).length ? ' readonly' : '') + ' value="' + (r.mark === null ? '' : r.mark) + '"></label><label class="f">Comment for this student<textarea name="comment" dir="auto" rows="3">' + esc(r.comment) + '</textarea></label>' +
+      '<div id="chipBox">' + chipRow() + '</div>' + (r.returned ? '<p class="small muted">Already returned. The student sees changes at once.</p>' : '<p class="small muted">The student sees this after you return it.</p>') +
       '<p class="err" role="alert"></p><div class="row between"><button type="button" class="btn" data-act="close">Close</button><div class="row"><button class="btn" value="back">' + (r.returned ? 'Take back' : 'Save and return') + '</button><button class="btn pri" value="next">Save and next</button></div></div></form>');
   }
   const size = (n) => (n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB');
 
   // ---------- forms ----------
+  const critHtml = (n, p) => '<div class="critrow"><input type="text" name="cn" dir="auto" maxlength="80" aria-label="Criterion" placeholder="Criterion" value="' + esc(n) + '"><input type="number" name="cp" min="0.5" max="100" step="0.5" aria-label="Points" value="' + p + '"><button type="button" class="btn sm" data-act="crit-del" aria-label="Remove this criterion">✕</button></div>';
+  const critRow = (n, p) => { $('#crits').insertAdjacentHTML('beforeend', critHtml(n, p)); critSum(); $('#crits .critrow:last-child input').focus(); };
+  function critSum() { const l = $$('#crits [name=cp]'), o = $('#dlg [name=outOf]'); if (!o) return; o.readOnly = !!l.length; if (l.length) o.value = l.reduce((n, i) => n + Number(i.value || 0), 0); }
+  const critSets = () => Object.keys(RUB).map((k) => [k, RUB[k]]).concat((tab === 'tasks' && list ? list : []).filter((t) => (t.rubric || []).length).map((t) => ['From: ' + t.title, t.rubric.map((c) => [c.n, c.p])]));
   function taskDlg(t) {
     t = t || { title: '', details: '', link: '', group: 'ALL', due: null, outOf: 10, open: true, late: true, files: true };
     dialog('<form data-form="task" data-id="' + esc(t.id || '') + '"><h2>' + (t.id ? 'Edit assignment' : 'New assignment') + '</h2><p class="muted small" dir="auto">' + esc(course().name) + '</p><label class="f">Title<input type="text" name="title" dir="auto" maxlength="150" required value="' + esc(t.title) + '"></label><label class="f">Instructions<textarea name="details" dir="auto" rows="5">' + esc(t.details) + '</textarea></label>' +
       '<label class="f">Link (optional)<input type="text" name="link" inputmode="url" value="' + esc(t.link) + '" placeholder="A reading, a video or a Google file"></label><div class="duo"><label class="f">For' + groupSel(t.group) + '</label><label class="f">Marked out of<input type="number" name="outOf" min="1" max="1000" value="' + (t.outOf || '') + '"></label></div><label class="f">Send before (optional)<input type="datetime-local" name="due" value="' + local(t.due) + '"></label>' +
-      sw('files', t.files, 'Students can add files', 'PDF, Word, pictures, audio or video. Up to 5 files of 10 MB each.') + sw('late', t.late, 'Accept late work', 'It is clearly marked as late.') + sw('open', t.open, 'Students can see it', 'Switch this off to prepare it first.') + foot(t.id ? 'Save' : 'Create') + '</form>');
+      '<fieldset class="crit"><legend>Marking criteria (optional)</legend><div id="crits">' + (t.rubric || []).map((c) => critHtml(c.n, c.p)).join('') + '</div><div class="row"><button type="button" class="btn sm" data-act="crit-add">Add a criterion</button><select data-chg="crit" aria-label="Use ready criteria"><option value="">Use ready criteria…</option>' + critSets().map(([n], i) => '<option value="' + i + '">' + esc(n) + '</option>').join('') + '</select></div></fieldset>' +
+      sw('files', t.files, 'Students can add files', 'PDF, Word, pictures, audio or video. Up to 5 files of 10 MB each.') + sw('late', t.late, 'Accept late work', 'It is clearly marked as late.') + sw('open', t.open, 'Students can see it', 'Switch this off to prepare it first.') + foot(t.id ? 'Save' : 'Create') + '</form>'); critSum();
   }
-  function noteDlg(n) {
-    const one = n ? n.one : tab === 'private', v = n || { title: '', text: '', link: '', vanish: '', until: null, replies: '' };
+  function noteDlg(n, to) {
+    const one = n ? n.one : tab === 'private' || !!to, v = n || { title: '', text: '', link: '', vanish: '', until: null, replies: '' };
     dialog('<form data-form="note" data-id="' + esc(n ? n.id : '') + '" data-one="' + (one ? 1 : '') + '"><h2>' + (n ? 'Edit' : one ? 'New private message' : 'New announcement') + '</h2>' +
-      (n ? (one ? '<p>To <b dir="auto">' + esc(n.name) + '</b></p>' : '') : one ? '<div class="f"><span id="toL">To</span><input type="search" data-inp="who" placeholder="Find a student" aria-label="Find a student"><div class="picklist" role="group" aria-labelledby="toL">' + students().map((s) => '<label data-n="' + esc((s.name + ' ' + s.alt + ' ' + s.id).toLowerCase()) + '"><input type="checkbox" name="to" value="' + esc(s.id) + '"><span dir="auto">' + esc(s.name) + '</span><small>' + esc(s.group) + '</small></label>').join('') + '</div><small class="muted" id="toN">Each student gets a separate copy and does not see the others.</small></div>'
+      (n ? (one ? '<p>To <b dir="auto">' + esc(n.name) + '</b></p>' : '') : one ? '<div class="f"><span id="toL">To</span><input type="search" data-inp="who" placeholder="Find a student" aria-label="Find a student"><div class="picklist" role="group" aria-labelledby="toL">' + students().map((s) => '<label data-n="' + esc((s.name + ' ' + s.alt + ' ' + s.id).toLowerCase()) + '"><input type="checkbox" name="to" value="' + esc(s.id) + '"' + (to && to.toUpperCase() === s.id.toUpperCase() ? ' checked' : '') + '><span dir="auto">' + esc(s.name) + '</span><small>' + esc(s.group) + '</small></label>').join('') + '</div><small class="muted" id="toN">Each student gets a separate copy and does not see the others.</small></div>'
         : '<label class="f">To' + sel('group', [['ALL', course().name + ': all groups']].concat(course().groups.map((g) => [tight(g), course().name + ': group ' + g]), [['*', 'All my courses']]), 'ALL') + '</label>') +
       '<label class="f">Title (optional)<input type="text" name="title" dir="auto" maxlength="120" value="' + esc(v.title) + '"></label><label class="f">Message<textarea name="text" dir="auto" rows="5" required>' + esc(v.text) + '</textarea></label><label class="f">Link (optional)<input type="text" name="link" inputmode="url" value="' + esc(v.link) + '"></label>' +
       (one ? sw('replies', v.replies, 'The student can reply', 'Only you see the reply, and you can answer it.') : '<label class="f">Student comments' + sel('replies', Object.entries(REP), v.replies || '') + '</label>') +
       '<label class="f">After it is read' + sel('vanish', Object.entries(VAN), v.vanish) + '</label><label class="f">Remove it on (optional)<input type="datetime-local" name="until" value="' + local(v.until) + '"></label>' + (one ? '<p class="small muted">You keep a copy here. A student can still take a photo of the screen before it disappears.</p>' : '') + foot(n ? 'Save' : 'Send') + '</form>');
   }
   const FORM = {
-    async task(f, d) { await ask('teacherSaveTask', { id: d.id, course: cid, title: f.title.value, details: f.details.value, link: f.link.value, group: f.group.value, outOf: f.outOf.value, due: f.due.value ? new Date(f.due.value).getTime() : '', files: f.files.checked, late: f.late.checked, open: f.open.checked }); closeDlg(); toast(d.id ? 'Saved' : f.open.checked ? 'Assignment sent to students' : 'Assignment saved. Students cannot see it yet.'); refresh(); },
+    async task(f, d) { const crit = $$('#crits [name=cn]').some((e) => e.value.trim()); await ask('teacherSaveTask', { id: d.id, course: cid, title: f.title.value, details: f.details.value, link: f.link.value, group: f.group.value, outOf: f.outOf.value, rubric: $$('#crits .critrow').map((e) => ({ n: $('[name=cn]', e).value.trim(), p: Number($('[name=cp]', e).value) })).filter((c) => c.n), due: f.due.value ? new Date(f.due.value).getTime() : '', files: f.files.checked, late: f.late.checked, open: f.open.checked }); closeDlg(); toast(d.id ? 'Saved' : f.open.checked ? 'Assignment sent to students' : 'Assignment saved. Students cannot see it yet.'); await refresh(); if (crit && list && !list.some((t) => (t.rubric || []).length)) toast('Saved, but without the criteria. They need the new online script.'); },
     async note(f, d) {
       const x = { course: cid, title: f.title.value, text: f.text.value, link: f.link.value, vanish: f.vanish.value, replies: f.replies.type === 'checkbox' ? (f.replies.checked ? 'private' : '') : f.replies.value, until: f.until.value ? new Date(f.until.value).getTime() : '' };
       if (x.until && x.until < Date.now()) throw new Error('The removal date is in the past.');
@@ -106,10 +205,20 @@
       else if (d.one) { x.sids = $$('#dlg [name=to]:checked').map((e) => e.value); if (!x.sids.length) throw new Error('Choose at least one student.'); await ask('teacherSendNotice', x); } else { if (f.group.value === '*') x.course = '*'; else x.group = f.group.value; await ask('teacherSendNotice', x); }
       closeDlg(); toast(d.id ? 'Saved' : 'Sent'); refresh();
     },
+    async exit(f) {
+      const q = [f.q1.value.trim(), f.q2.value.trim()], e = f.end.value, d = new Date(); if (e === 'day' || e === 'next') { d.setDate(d.getDate() + (e === 'next' ? 1 : 0)); d.setHours(23, 59, 0, 0); }
+      const r = await ask('teacherOpenExit', { key: xkey, course: cid, group: f.group.value, q1: q[0], q2: q[1], until: /^\d+$/.test(e) ? Date.now() + e * 60000 : d.getTime() });
+      try { localStorage.setItem(exitKey, JSON.stringify(q)); } catch (x) { /* storage blocked */ }
+      closeDlg(); toast('Students can answer now'); await openExit(r.id);
+    },
+    async words(f, d) {
+      const x = readWords(f.words.value); if (x.bad.length) throw new Error('No meaning on this line: ' + x.bad[0]);
+      await ask('teacherSaveWords', { id: d.id, key: wkey, course: cid, title: f.title.value, group: f.group.value, words: x.words, open: f.open.checked }); closeDlg(); toast(d.id ? 'Saved' : 'Word list created'); refresh();
+    },
     async reply(f, d) { await ask('teacherReplyNotice', d.id, { sid: d.sid, text: f.text.value }); toast('Sent'); await ACT.talk({ id: d.id }); },
     async mark(f, d, how) {
-      const r = W.rows[at], back = how === 'back' ? !r.returned : undefined, x = { sid: r.sid, mark: f.mark.value, comment: f.comment.value };
-      await ask('teacherSaveTaskMarks', W.task.id, [x], back); r.mark = x.mark === '' ? null : Number(x.mark); r.comment = x.comment.trim(); if (back !== undefined) r.returned = back;
+      const r = W.rows[at], back = how === 'back' ? !r.returned : undefined, x = { sid: r.sid, mark: f.mark.value, comment: f.comment.value }; if ((W.task.rubric || []).length) { x.parts = $$('#dlg [name=part]').map((p) => p.value); if (x.parts.every((p) => p === '')) x.mark = ''; }
+      await ask('teacherSaveTaskMarks', W.task.id, [x], back); r.mark = x.mark === '' ? null : Number(x.mark); r.comment = x.comment.trim(); if (x.parts) r.parts = x.parts.every((p) => p !== '') ? x.parts.map(Number) : null; if (back !== undefined) r.returned = back;
       draw(); const l = W.rows, n = l.findIndex((y, i) => i > at && y.work && y.mark === null && !y.comment);
       if (how === 'next' && n > -1) markDlg(n); else { closeDlg(); toast(how === 'back' ? (back ? 'Returned to ' + r.name : 'Taken back') : 'Saved'); }
     },
@@ -117,7 +226,7 @@
   const theFile = (r, fid) => ask('teacherTaskFile', W.task.id, r.sid, fid);
   const ACT = {
     menu() { $('#rail').classList.add('open'); $('#shade').classList.add('open'); }, close: closeDlg, again: refresh,
-    tab(d) { tab = d.k; history.replaceState(null, '', '#' + tab); list = null; refresh(); }, new() { if (tab === 'tasks') taskDlg(); else if (tab === 'private' && !students().length) toast('There are no students in this course yet.'); else noteDlg(); },
+    tab(d) { tab = d.k; start = false; history.replaceState(null, '', '#' + tab); list = null; refresh(); }, new() { if (tab === 'tasks') taskDlg(); else if (tab === 'exit') exitDlg(); else if (tab === 'words') wordDlg(); else if (tab === 'private' && !students().length) toast('There are no students in this course yet.'); else noteDlg(); },
     edit(d) { taskDlg(list.find((t) => t.id === d.id)); }, 'edit-note'(d) { noteDlg(list.find((n) => n.id === d.id)); },
     'del-task'(d) { confirm('Delete this assignment?', 'This also deletes the work and files that students sent, and their marks. It cannot be undone.', 'Delete assignment', 'del-task-go', d.id); },
     async 'del-task-go'(d) { await ask('teacherDeleteTask', d.id); closeDlg(); toast('Assignment deleted'); refresh(); },
@@ -134,8 +243,18 @@
       n.talk = l.length; n.said = times; draw();
     },
     async 'del-talk'(d) { await ask('teacherDeleteTalk', d.cid); await ACT.talk({ id: d.id }); toast('Deleted'); },
-    async work(d) { filter = 'all'; W = await ask('teacherTaskWork', d.id); draw(); scrollTo(0, 0); }, back() { W = null; list = null; refresh(); }, filter(d) { filter = d.k; draw(); }, mark(d) { markDlg(+d.i); },
-    chip(d) { const t = $('#dlg textarea'); t.value = (t.value.trim() ? t.value.trim() + ' ' : '') + d.c; },
+    async work(d) { filter = 'all'; [W] = await Promise.all([ask('teacherTaskWork', d.id), loadChips()]); draw(); scrollTo(0, 0); }, back() { W = null; list = null; refresh(); }, filter(d) { filter = d.k; draw(); }, mark(d) { markDlg(+d.i); },
+    write(d) { noteDlg(null, d.sid); }, 'edit-words'(d) { wordDlg(list.find((x) => x.id === d.id)); }, async words(d) { V = await ask('teacherWordReport', d.id); draw(); scrollTo(0, 0); }, wordsets() { V = null; list = null; refresh(); },
+    'del-words'(d) { confirm('Delete this word list?', 'This also deletes what students have practised in it. It cannot be undone.', 'Delete', 'del-words-go', d.id); }, async 'del-words-go'(d) { await ask('teacherDeleteWords', d.id); closeDlg(); toast('Deleted'); refresh(); },
+    async exit(d) { await openExit(d.id); }, exits() { X = null; clearTimeout(xtimer); list = null; refresh(); }, xview(d) { xview = d.k; draw(); }, names() { names = !names; draw(); },
+    'exit-usual'() { $('#dlg [name=q1]').value = EXIT_Q[0]; $('#dlg [name=q2]').value = EXIT_Q[1]; },
+    async 'exit-close'() { await ask('teacherCloseExit', X.exit.id); X = await ask('teacherExitAnswers', X.exit.id); draw(); toast('Closed'); },
+    'del-exit'(d) { confirm('Delete this exit ticket?', 'This also deletes all answers to it. It cannot be undone.', 'Delete', 'del-exit-go', d.id); }, async 'del-exit-go'(d) { await ask('teacherDeleteExit', d.id); closeDlg(); toast('Deleted'); refresh(); },
+    'exit-sheet'() { const t = X.exit; excel([['Student ID', 'Name', 'Group', 'Answered', t.q1].concat(t.q2 ? [t.q2] : [])].concat(X.rows.map((r) => [r.sid, r.name, r.group, r.at ? when(r.at) : 'Not answered', r.a1].concat(t.q2 ? [r.a2] : []))), [12, 30, 10, 22, 60, 60], 'Exit ticket', 'Exit ticket ' + local(t.at).slice(0, 10)); },
+    chip(d) { const t = $('#dlg [name=comment]'); t.value = (t.value.trim() ? t.value.trim() + ' ' : '') + CHIPS[+d.i]; },
+    'chip-edit'() { chipEdit = !chipEdit; redoChips(); }, async 'chip-del'(d) { await keepChips(CHIPS.filter((_, i) => i !== +d.i)); },
+    async 'chip-save'() { const t = $('#dlg [name=comment]').value.trim().slice(0, 300); if (!t) throw new Error('Write a comment first.'); if (!CHIPS.includes(t)) await keepChips([t].concat(CHIPS)); toast('Comment saved'); },
+    'crit-add'() { critRow('', 5); }, 'crit-del'(d, b) { b.closest('.critrow').remove(); critSum(); },
     async file(d) {
       const r = W.rows[at], f = await theFile(r, d.f), b = new Blob([bytes(f.b64)], { type: f.type || '' }), k = (f.type || '').split('/')[0], box = $('#look');
       if (box && /^(image|audio|video)$/.test(k) && !/svg/.test(f.type)) { const u = URL.createObjectURL(b), e = document.createElement(k === 'image' ? 'img' : k); e.src = u; if (k !== 'image') e.controls = true; box.replaceChildren(e); const a = document.createElement('a'); a.href = u; a.download = r.sid + ' - ' + f.name; a.textContent = 'Download ' + f.name; a.className = 'btn sm'; box.append(a); } else save(r.sid + ' - ' + f.name, b);
@@ -143,22 +262,24 @@
     async zip() { const out = []; let n = 0; for (const r of W.rows) for (const f of r.work ? r.work.files : []) { toast('Getting file ' + ++n + '…'); const x = await theFile(r, f.fid); out.push({ name: (r.sid + ' ' + r.name).replace(/[\\/:*?"<>|]/g, ' ') + '/' + (out.length + 1) + ' ' + f.name, data: bytes(x.b64) }); } save(W.task.title.replace(/[\\/:*?"<>|]/g, ' ') + '.zip', window.LecternAttendance.zip(out), 'application/zip'); toast(plural(out.length, 'file') + ' downloaded'); },
     async 'return-all'() { const l = W.rows.filter((r) => (r.mark !== null || r.comment) && !r.returned); await ask('teacherSaveTaskMarks', W.task.id, l.map((r) => ({ sid: r.sid, mark: r.mark === null ? '' : r.mark, comment: r.comment })), true); l.forEach((r) => { r.returned = true; }); draw(); toast(plural(l.length, 'student') + ' can now see their mark'); },
     async remind() { const r = await ask('teacherRemindTask', W.task.id); toast('Private reminder sent to ' + plural(r.count, 'student')); },
-    sheet() { const s = document.createElement('script'); s.src = 'vendor/xlsx.full.min.js'; s.onload = () => { const X = window.XLSX, ws = X.utils.aoa_to_sheet([['Student ID', 'Name', 'Group', 'Sent', 'Late', 'Mark' + (W.task.outOf ? ' / ' + W.task.outOf : ''), 'Comment']].concat(W.rows.map((r) => [r.sid, r.name, r.group, r.work ? when(r.work.at) : 'Not sent', r.work && r.work.late ? 'Late' : '', r.mark === null ? '' : r.mark, r.comment]))), wb = X.utils.book_new(); ws['!cols'] = [12, 30, 10, 22, 8, 10, 60].map((wch) => ({ wch })); X.utils.book_append_sheet(wb, ws, 'Marks'); save(W.task.title.replace(/[\\/:*?"<>|]/g, ' ') + ' marks.xlsx', X.write(wb, { type: 'array', bookType: 'xlsx' })); }; document.head.append(s); },
+    sheet() { excel([['Student ID', 'Name', 'Group', 'Sent', 'Late', 'Mark' + (W.task.outOf ? ' / ' + W.task.outOf : '')].concat((W.task.rubric || []).map((c) => c.n + ' / ' + c.p), ['Comment'])].concat(W.rows.map((r) => [r.sid, r.name, r.group, r.work ? when(r.work.at) : 'Not sent', r.work && r.work.late ? 'Late' : '', r.mark === null ? '' : r.mark].concat((W.task.rubric || []).map((c, i) => (r.parts ? r.parts[i] : '')), [r.comment]))), [12, 30, 10, 22, 8, 10].concat((W.task.rubric || []).map(() => 14), [60]), 'Marks', W.task.title + ' marks'); },
   };
   let turn = 0, synced = false;
   async function refresh() {
     const me = ++turn; err = ''; draw(); if (!cid) return;
     try {
       if (!synced) { await window.LecternSync.now(await window.LecternSync.token()); synced = true; load(); }
-      const r = await ask(tab === 'tasks' ? 'teacherTasks' : 'teacherNotices', cid); if (me !== turn) return; list = r;
+      const r = await ask(FN[tab] || 'teacherNotices', cid); if (me !== turn) return; list = r;
     } catch (e) { if (me !== turn) return; err = e.message; }
-    draw();
+    draw(); if (start && list && tab === 'exit') { start = false; const o = list.find((x) => x.open); if (o) safely(null, () => openExit(o.id)); else exitDlg(); }
   }
   async function safely(b, fn) { if (b) b.disabled = true; { const p = $('#dlg[open] .err'); if (p) p.textContent = ''; } try { await fn(); } catch (e) { const p = $('#dlg[open] .err'); if (p) p.textContent = e.message; else toast(e.message); } if (b) b.disabled = false; }
-  document.addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (b && !b.disabled && ACT[b.dataset.act]) { const r = ACT[b.dataset.act]; if (r.constructor.name === 'AsyncFunction' && r !== refresh) safely(b, () => r(b.dataset)); else r(b.dataset); } });
+  document.addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (b && !b.disabled && ACT[b.dataset.act]) { const r = ACT[b.dataset.act]; if (r.constructor.name === 'AsyncFunction' && r !== refresh) safely(b, () => r(b.dataset, b)); else r(b.dataset, b); } });
   document.addEventListener('submit', (e) => { e.preventDefault(); const f = e.target, b = e.submitter; safely(b, () => FORM[f.dataset.form](f.elements, f.dataset, b && b.value)); });
-  document.addEventListener('change', (e) => { if (e.target.dataset.chg === 'course') { cid = e.target.value; try { localStorage.setItem('lectern-course', cid); } catch (x) { /* storage blocked */ } W = null; list = null; refresh(); } if (e.target.name === 'to') { const n = $$('#dlg [name=to]:checked').length; $('#toN').textContent = n ? plural(n, 'student') + ' chosen. Each gets a separate copy.' : 'Each student gets a separate copy and does not see the others.'; } });
-  document.addEventListener('input', (e) => { if (e.target.dataset.inp === 'who') { const q = e.target.value.toLowerCase(); $$('#dlg .picklist label').forEach((l) => { l.hidden = !l.dataset.n.includes(q); }); } });
-  addEventListener('hashchange', () => { const k = location.hash.slice(1); if (TABS[k] && k !== tab) { tab = k; W = null; list = null; refresh(); } });
+  document.addEventListener('change', (e) => { if (e.target.dataset.chg === 'course') { cid = e.target.value; try { localStorage.setItem('lectern-course', cid); } catch (x) { /* storage blocked */ } W = X = V = null; list = null; refresh(); } if (e.target.dataset.chg === 'need') { const n = need(), v = Number(e.target.value); if (v > 0) { n[e.target.dataset.k] = v; try { localStorage.setItem(needKey, JSON.stringify(n)); } catch (x) { /* storage blocked */ } draw(); } }
+    if (e.target.dataset.chg === 'crit' && e.target.value !== '') { $('#crits').innerHTML = critSets()[+e.target.value][1].map(([n, p]) => critHtml(n, p)).join(''); e.target.value = ''; critSum(); }
+    if (e.target.name === 'to') { const n = $$('#dlg [name=to]:checked').length; $('#toN').textContent = n ? plural(n, 'student') + ' chosen. Each gets a separate copy.' : 'Each student gets a separate copy and does not see the others.'; } });
+  document.addEventListener('input', (e) => { if (e.target.dataset.inp === 'words') wordNote(); if (e.target.name === 'cp') critSum(); if (e.target.name === 'part') sumParts(); if (e.target.dataset.inp === 'who') { const q = e.target.value.toLowerCase(); $$('#dlg .picklist label').forEach((l) => { l.hidden = !l.dataset.n.includes(q); }); } });
+  addEventListener('hashchange', () => { let k = location.hash.slice(1); if (k === 'exit-new') { k = 'exit'; tab = ''; start = true; history.replaceState(null, '', '#exit'); } if (TABS[k] && k !== tab) { tab = k; W = X = V = null; list = null; refresh(); } });
   refresh();
 })();

@@ -148,6 +148,7 @@
 <link rel="stylesheet" href="css/shell.css">
 <link rel="stylesheet" href="css/glass.css">
 <link rel="stylesheet" href="css/class.css">
+<script src="js/try.js"></script>
 <script src="js/glass.js"></script>
 <script src="js/student-lang.js"></script>
 <title>Lectern</title>
@@ -194,6 +195,7 @@
     <div class="install" id="inst" hidden></div>
     <div class="stu-sec" id="cwLive"></div>
     <div class="stu-sec" id="cwIn"></div>
+    <div class="stu-sec" id="cwExit"></div>
     <div id="cwMain">
       <div class="stu-head"><h2 id="stuHead">&nbsp;</h2><div class="stu-view" role="group" aria-label="Arrange this page"><button type="button" data-view="list" title="One list" aria-label="One list"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg></button><button type="button" data-view="tiles" title="Collections" aria-label="Collections"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></svg></button></div></div>
       <div id="cwAll"></div>
@@ -201,6 +203,7 @@
     <button type="button" class="btn ghost sm" id="cwBack" hidden>‹ Back</button>
     <div class="stu-sec" data-sec="quiz" hidden><h2>Quizzes</h2><div id="quizList"></div></div>
     <div class="stu-sec" data-sec="tasks" id="cwTasks" hidden></div>
+    <div class="stu-sec" data-sec="words" id="cwWords" hidden></div>
     <div class="stu-sec" data-sec="news" id="cwNews" hidden></div>
     <div class="stu-sec" data-sec="private" id="cwPriv" hidden></div>
     <div class="stu-sec" data-sec="live" hidden><div class="card joincard"><h2>Live class</h2><p class="muted">Type the code on the screen, or scan the QR code with your camera.</p><form class="row jf"><input type="text" class="jc" aria-label="Class code" maxlength="8" autocomplete="off" autocapitalize="characters" style="flex:1;width:auto;min-width:120px" required><button class="btn">Join</button></form></div></div>
@@ -294,6 +297,7 @@
 <script src="js/bridge.js"></script>
 <script src="js/install.js"></script>
 <script src="js/push.js"></script>
+<script src="js/words.js"></script>
 <script src="js/student-class.js"></script>
 <script>
 (function () {
@@ -851,7 +855,9 @@
   forgetClass(); window.addEventListener('pageshow', forgetClass);   // some phones put the old text back when the student returns
   window.LecternInstall.mount($('inst'));
   var pv = /[#&]preview=([^&]+)/.exec(location.hash);
-  if (pv && !window.LecternApi.online && window.LecternEngine && window.LecternEngine.ready()) {   // teacher's preview on the same computer
+  if (window.LecternTry) {   // the teacher tries a quiz: a copy in memory
+    try { var me1 = window.LecternTry.begin(loadHome); call('studentLogin', me1.sid, me1.code).then(function (r) { S.token = r.token; loadHome(); }).catch(function (e) { show('v-login'); $('loginErr').textContent = e; }); } catch (e) { show('v-login'); $('loginErr').textContent = e.message; }
+  } else if (pv && !window.LecternApi.online && window.LecternEngine && window.LecternEngine.ready()) {   // teacher's preview on the same computer
     var sid = decodeURIComponent(pv[1]); history.replaceState(null, '', location.pathname);
     call('studentLogin', sid, window.LecternEngine.code(sid)).then(function (r) { S.token = r.token; store('lx_t', r.token); loadHome(); }).catch(function (e) { show('v-login'); $('loginErr').textContent = e; });
   } else {
@@ -862,6 +868,6 @@
   }
 })();
 </script>
-<script>if (location.protocol.startsWith('http') && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});</script>
+<script>if (!window.LecternTry && location.protocol.startsWith('http') && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});</script>
 </body>
 </html>

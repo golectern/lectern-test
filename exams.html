@@ -272,7 +272,7 @@
             <button data-m="questions">Questions…<small>Add, edit, reorder or delete questions</small></button>
             <button data-m="note">Message to students…<small>Your own instructions before they start</small></button>
             <button data-m="lesson">Lesson before the quiz…<small>Cards students read first</small></button>
-            <button data-m="preview">Preview as a student…<small>See exactly what they see on their phone</small></button>
+            <button data-m="preview">Preview as a student…<small>Try the quiz yourself. Nothing is saved</small></button>
             <button data-m="live">Use in a live class…<small>Copy it to Slides and live</small></button>
             <hr>
             <button data-m="duplicate">Duplicate…<small>Reuse this quiz (also into another course)</small></button>
@@ -2128,13 +2128,20 @@
       $('lsGo').onclick = function () { take(); var b = this; busy(b, true); call('teacherSetLesson', S.token, S.quizId, cards).then(function () { closeModal(); toast('Lesson saved'); start(); }).catch(function (e) { busy(b, false); $('lsE').textContent = e; }); };
     }).catch(function (e) { closeModal(); handle(e); });
   }
+  // The quiz as a student sees it, on a copy in memory: nothing is saved or sent (js/try.js)
   function previewStudent() {
-    if (window.LecternApi.online) { window.open('student.html', '_blank'); return; }
-    var r = S.board.rows.filter(function (x) { return x.status === 'not_started'; })[0] || S.board.rows[0];
-    if (!r) return toast('Add a student to this group first (Class list).');
-    modal('<h2>Preview as a student</h2><p>This opens the student page signed in as the student you choose. Anything you submit is recorded like a real paper; use <b>Retake…</b> or delete the quiz afterwards.</p><label class="fld" for="pvS">Student</label><select id="pvS">' + S.board.rows.map(function (x) { return '<option value="' + esc(x.sid) + '"' + (x === r ? ' selected' : '') + '>' + esc(x.name) + ' (' + esc(x.sid) + ')</option>'; }).join('') + '</select><div class="actions"><button class="btn ghost" id="pvNo">Cancel</button><button class="btn" id="pvGo">Open student page</button></div>');
-    $('pvNo').onclick = closeModal;
-    $('pvGo').onclick = function () { window.open('student.html#preview=' + encodeURIComponent($('pvS').value), '_blank'); closeModal(); };
+    var id = S.quizId, none = function () { return null; };
+    Promise.all([call('teacherQuestions', S.token, id), call('teacherLesson', S.token, id).catch(none), call('teacherNote', S.token, id).catch(none)]).then(function (r) {
+      if (!r[0].questions.length) return toast('Add a question first.');
+      try { sessionStorage.setItem('lectern-try', JSON.stringify({ quiz: r[0].quiz, questions: r[0].questions, lesson: r[1] && r[1].cards, note: r[2], course: S.board && S.board.quiz ? S.board.quiz.courseName : '' })); } catch (e) { return toast('The preview could not be opened in this browser.'); }
+      var d = document.createElement('dialog'), code = r[0].quiz.startCode; d.className = 'trybox'; d.setAttribute('aria-label', 'Preview as a student');
+      d.innerHTML = '<div class="tryhead"><div><b>Preview as a student</b><span class="muted">Nothing is saved' + (code ? ' · Start code: ' + esc(code) : '') + '</span></div><button type="button" class="btn ghost sm" data-t="res">Show result</button><button type="button" class="btn ghost sm" data-t="again">Start again</button><button type="button" class="btn sm" data-t="end">Close</button></div><iframe title="Student page" allow="fullscreen \'none\'"></iframe>';
+      document.body.appendChild(d);
+      var f = d.querySelector('iframe'), go = function () { var n = f.cloneNode(false); n.src = 'student.html#try'; f.replaceWith(n); f = n; }, end = function () { try { sessionStorage.removeItem('lectern-try'); } catch (e) {} d.close(); d.remove(); };
+      d.querySelector('[data-t=again]').onclick = go; d.querySelector('[data-t=end]').onclick = end; d.oncancel = function (e) { e.preventDefault(); end(); };
+      d.querySelector('[data-t=res]').onclick = function () { var w = f.contentWindow; try { if (!w.document.body.classList.contains('exam-on')) { w.LecternTry.result(); return; } } catch (e) {} d.querySelector('.tryhead .muted').textContent = 'Submit the quiz first, then press Show result.'; };
+      d.showModal(); go();
+    }).catch(handle);
   }
   function useLive() {
     call('teacherQuestions', S.token, S.quizId).then(function (d) {

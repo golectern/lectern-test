@@ -15,6 +15,7 @@
     groups: '<circle cx="8" cy="8" r="3"/><circle cx="16.500" cy="8" r="3"/><path d="M2.500 19c.4-3.400 2.500-5 5.500-5s5 1.600 5.500 5M16 14c3 0 5 1.600 5.500 5"/>',
     points: '<path d="m12 3.500 2.600 5.400 5.900.8-4.300 4.100 1 5.900-5.200-2.800-5.200 2.800 1-5.900L3.500 9.700l5.900-.8z"/>',
     acts: '<path d="M9 17h6M10 20h4M8.500 14a6 6 0 1 1 7 0c-.500.500-.500 1-.500 3H9c0-2 0-2.500-.500-3z"/>', timer: '<circle cx="12" cy="13" r="7"/><path d="M12 13V9M10 3h4"/>', live: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>', exams: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13l2 2 4-4"/>',
+    exit: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/>',
     work: '<path d="M4 6h16v11H9l-5 4zM8 10h8M8 13h5"/>', phone: '<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/>',
     list: '<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>',
     set: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',
@@ -141,12 +142,13 @@
         tile('pick', 'Pick a student', left ? left + ' still to have a turn' : 'Everyone has had a turn') +
         tile('groups', 'Make groups', made && made.date === day() ? plural(made.groups.length, 'group') + ' made today' : 'Away students are left out') +
         tile('points', 'Points', inGroup().reduce((s, x) => s + ptsToday(x.id), 0) + ' given today') +
-        '<button class="tile" data-timer-open>' + ic('timer') + '<b>Timer</b><span class="small muted">On the projector and on phones</span></button></div></section>' +
+        '<button class="tile" data-timer-open>' + ic('timer') + '<b>Timer</b><span class="small muted">On the projector and on phones</span></button>' +
+        '<a class="tile" href="class.html#exit-new">' + ic('exit') + '<b>Exit ticket</b><span class="small muted">Two short questions before they leave</span></a></div></section>' +
         '<section aria-labelledby="hTe"><h2 class="sec-h" id="hTe">Teach and prepare</h2><div class="tiles rows">' +
         '<a class="tile" href="live/index.html">' + ic('live') + '<b>Slides and live</b><span class="small muted">Present, phone remote, live quizzes</span></a>' +
         '<a class="tile" href="activities.html">' + ic('acts') + '<b>Activities</b><span class="small muted">Riddles, rebus puzzles and games</span></a>' +
         '<a class="tile" href="exams.html">' + ic('exams') + '<b>Quizzes and exams</b><span class="small muted">Write, open, mark and release</span></a>' +
-        '<a class="tile" href="class.html">' + ic('work') + '<b>Work and messages</b><span class="small muted">Assignments, announcements, private notes</span></a></div></section></div>';
+        '<a class="tile" href="class.html">' + ic('work') + '<b>Work and messages</b><span class="small muted">Assignments, messages, word lists, who needs help</span></a></div></section></div>';
     },
 
     att() {

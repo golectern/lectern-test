@@ -5,10 +5,14 @@ const CLASS_SHEETS = {
   Notices:     ['ID', 'Kind', 'Course', 'Group', 'SID', 'Title', 'Text', 'Link', 'At', 'Until', 'Vanish', 'Replies'],
   NoticeReads: ['ID', 'SID', 'At'],
   NoticeTalk:  ['ID', 'SID', 'At', 'Kind', 'By', 'Text', 'CID'],
-  Tasks:       ['ID', 'Course', 'Group', 'Title', 'Details', 'Link', 'DueAt', 'OutOf', 'Open', 'Late', 'Files', 'At'],
+  Tasks:       ['ID', 'Course', 'Group', 'Title', 'Details', 'Link', 'DueAt', 'OutOf', 'Open', 'Late', 'Files', 'At', 'Rubric'],
   TaskWork:    ['ID', 'SID', 'At', 'Text', 'Link', 'Files', 'Late'],
-  TaskMarks:   ['ID', 'SID', 'Mark', 'Comment', 'Returned', 'At'],
-  CheckIns:    ['ID', 'SID', 'At', 'Device']
+  TaskMarks:   ['ID', 'SID', 'Mark', 'Comment', 'Returned', 'At', 'Parts'],
+  CheckIns:    ['ID', 'SID', 'At', 'Device'],
+  Exits:       ['ID', 'Course', 'Group', 'Q1', 'Q2', 'At', 'Until'],
+  ExitAnswers: ['ID', 'SID', 'At', 'A1', 'A2'],
+  WordSets:    ['ID', 'Course', 'Group', 'Title', 'Words', 'Open', 'At'],
+  WordWork:    ['ID', 'SID', 'At', 'CID', 'Right', 'Wrong']
 };
 const CHECKIN_SLOT = 60000;                 // the code on the screen changes every minute
 const FILE_MB = 10, FILE_MAX = 5;           // for each file; files in one submission
@@ -51,6 +55,11 @@ function group_(g) { return str_(g).toUpperCase().replace(/\s+/g, '') || 'ALL'; 
 function same_(a, b) { return str_(a).toUpperCase() === str_(b).toUpperCase(); }
 /** Phones ask only for this stamp, and load the rest when it has changed. */
 function stamp_() { PropertiesService.getScriptProperties().setProperty('cw:stamp', String(Date.now())); }
+/** A notification to the phones of these students. If it fails, the work itself is already saved. */
+function tell_(course, group, text) {
+  if (typeof pushTo_ !== 'function') return;
+  try { if (pushTab_('Push').rows.length) pushTo_(pushClass_(course, group), course, text); } catch (e) { console.warn('push', String(e)); }
+}
 function people_(course, group) {
   const seen = {};
   return db_('Roster').rows.filter(function (r) { return (course === '*' || courseOf_(r) === course) && groupMatch_(group, r.Group); })
@@ -219,7 +228,7 @@ function teacherDeleteTalk(token, cid) {
 // ── Assignments ──
 function task_(id) { const t = tb_('Tasks').rows.find(function (r) { return str_(r.ID) === str_(id); }); if (!t) throw new Error('This assignment was deleted.'); return t; }
 function taskOut_(t) {
-  return { id: str_(t.ID), course: courseOf_(t), group: str_(t.Group), title: plain_(t.Title), details: plain_(t.Details), link: str_(t.Link), due: time_(t.DueAt), outOf: num_(t.OutOf, null), open: bool_(t.Open), late: bool_(t.Late), files: bool_(t.Files), at: time_(t.At) };
+  return { id: str_(t.ID), course: courseOf_(t), group: str_(t.Group), title: plain_(t.Title), details: plain_(t.Details), link: str_(t.Link), due: time_(t.DueAt), outOf: num_(t.OutOf, null), open: bool_(t.Open), late: bool_(t.Late), files: bool_(t.Files), at: time_(t.At), rubric: parse_(t.Rubric, []) };
 }
 /** The newest submission of each student. */
 function works_(id) { const o = {}; tb_('TaskWork').rows.forEach(function (w) { if (str_(w.ID) === str_(id)) { const k = str_(w.SID).toUpperCase(); if (!o[k] || time_(w.At) >= time_(o[k].At)) o[k] = w; } }); return o; }
@@ -235,13 +244,21 @@ function teacherTasks(token, course) {
     return o;
   }).sort(function (a, b) { return b.at - a.at; });
 }
+/** Marking criteria: [{ n: name, p: points }]. */
+function rubric_(l) {
+  return (Array.isArray(l) ? l : []).slice(0, 10).map(function (c) { return { n: str_(c && c.n).slice(0, 80), p: Number(c && c.p) }; }).filter(function (c) { return c.n; }).map(function (c) {
+    if (!(c.p > 0 && c.p <= 100)) throw new Error('Points for "' + c.n + '": 1 to 100.');
+    return c;
+  });
+}
+function partsOf_(m, rubric) { const p = m ? parse_(m.Parts, null) : null; return Array.isArray(p) && rubric.length && p.length === rubric.length ? p : null; }
 function teacherSaveTask(token, x) {
   teacherAuth_(token); x = x || {};
-  const title = long_(x.title, 150), course = str_(x.course).toUpperCase(), outOf = str_(x.outOf) === '' ? '' : Number(x.outOf);
+  const title = long_(x.title, 150), course = str_(x.course).toUpperCase(), rubric = rubric_(x.rubric), outOf = rubric.length ? rubric.reduce(function (n, c) { return n + c.p; }, 0) : str_(x.outOf) === '' ? '' : Number(x.outOf);
   if (!title) throw new Error('Enter a title.');
   if (!course) throw new Error('Choose a course first.');
   if (outOf !== '' && !(outOf > 0 && outOf <= 1000)) throw new Error('Marks: 1 to 1000, or leave it empty.');
-  const v = { Title: title, Details: long_(x.details, 6000), Link: link_(x.link), Group: group_(x.group), DueAt: Number(x.due) || '', OutOf: outOf, Open: !!x.open, Late: !!x.late, Files: !!x.files };
+  const v = { Title: title, Details: long_(x.details, 6000), Link: link_(x.link), Group: group_(x.group), DueAt: Number(x.due) || '', OutOf: outOf, Open: !!x.open, Late: !!x.late, Files: !!x.files, Rubric: rubric.length ? JSON.stringify(rubric) : '' };
   return withLock_(function () {
     ['TaskWork', 'TaskMarks'].forEach(function (s) { tb_(s, true); });
     const T = tb_('Tasks', true), old = x.id && T.rows.find(function (r) { return str_(r.ID) === str_(x.id); });
@@ -263,7 +280,7 @@ function teacherTaskWork(token, id) {
   const t = taskOut_(task_(id)), w = works_(id), m = marks_(id);
   return { task: t, rows: people_(t.course, t.group).map(function (p) {
     const k = p.sid.toUpperCase(), mk = m[k];
-    return Object.assign(p, { work: workOut_(w[k]), mark: mk && str_(mk.Mark) !== '' ? Number(mk.Mark) : null, comment: mk ? plain_(mk.Comment) : '', returned: !!(mk && bool_(mk.Returned)) });
+    return Object.assign(p, { work: workOut_(w[k]), mark: mk && str_(mk.Mark) !== '' ? Number(mk.Mark) : null, comment: mk ? plain_(mk.Comment) : '', parts: partsOf_(mk, t.rubric), returned: !!(mk && bool_(mk.Returned)) });
   }) };
 }
 /** list: [{ sid, mark, comment }]. Marks stay hidden from students until they are returned. */
@@ -273,15 +290,42 @@ function teacherSaveTaskMarks(token, id, list, giveBack) {
   return withLock_(function () {
     const T = tb_('TaskMarks', true); let n = 0;
     (list || []).slice(0, 400).forEach(function (x) {
+      let parts = null;
+      if (Array.isArray(x.parts) && t.rubric.length && x.parts.some(function (v) { return str_(v) !== ''; })) {
+        parts = t.rubric.map(function (c, i) { const v = Number(x.parts[i]); if (str_(x.parts[i]) === '' || isNaN(v) || v < 0 || v > c.p) throw new Error(c.n + ': give points from 0 to ' + c.p + '.'); return Math.round(v * 100) / 100; });
+        x.mark = parts.reduce(function (a, b) { return a + b; }, 0);
+      }
       const mark = str_(x.mark) === '' ? '' : Math.round(Number(x.mark) * 100) / 100;
       if (mark !== '' && (isNaN(mark) || mark < 0 || (t.outOf && mark > t.outOf))) throw new Error('The mark for ' + str_(x.sid) + ' must be from 0' + (t.outOf ? ' to ' + t.outOf : '') + '.');
       const old = T.rows.find(function (r) { return str_(r.ID) === str_(id) && same_(r.SID, x.sid); }), v = { Mark: mark, Comment: long_(x.comment, 2000), At: Date.now() };
+      if (Array.isArray(x.parts)) v.Parts = parts ? JSON.stringify(parts) : '';
       if (giveBack !== undefined && giveBack !== null) v.Returned = !!giveBack;
       if (old) writeRow_(T, Object.assign(old, v)); else { const row = Object.assign({ ID: str_(id), SID: str_(x.sid), Returned: false }, v); appendRow_(T, row); }
       n++;
     });
     if (giveBack !== undefined && giveBack !== null) stamp_();
     return { count: n };
+  });
+}
+/** The teacher's saved comments; null until the list is saved for the first time. */
+function teacherComments(token) { teacherAuth_(token); return parse_(PropertiesService.getScriptProperties().getProperty('cw:comments'), null); }
+function teacherSaveComments(token, list) {
+  teacherAuth_(token);
+  const l = (Array.isArray(list) ? list : []).map(function (c) { return String(c == null ? '' : c).trim().slice(0, 300); }).filter(function (c, i, a) { return c && a.indexOf(c) === i; }), s = JSON.stringify(l);
+  if (Utilities.newBlob(s).getBytes().length > 8800) throw new Error('The list of saved comments is full. Delete some first.');
+  PropertiesService.getScriptProperties().setProperty('cw:comments', s);
+  return l;
+}
+/** For the list of students who may need help: missing work and approved quiz marks. Attendance is added on the teacher's page. */
+function teacherCare(token, course) {
+  teacherAuth_(token);
+  const now = Date.now(), tasks = tb_('Tasks').rows.filter(function (t) { return same_(t.Course, course) && bool_(t.Open) && time_(t.DueAt) && time_(t.DueAt) < now; }), sent = {};
+  tb_('TaskWork').rows.forEach(function (w) { sent[str_(w.ID) + '|' + str_(w.SID).toUpperCase()] = true; });
+  const g = gradebook_(course);
+  return g.students.map(function (s) {
+    return { sid: s.id, name: plain_(s.name), group: s.group,
+      missing: tasks.filter(function (t) { return groupMatch_(t.Group, s.group) && !sent[str_(t.ID) + '|' + s.id.toUpperCase()]; }).map(function (t) { return plain_(t.Title); }),
+      marks: s.marks.map(function (m, i) { return { t: plain_(g.quizzes[i].title), v: m.v, max: g.quizzes[i].max }; }).filter(function (m) { return m.v !== '' && m.max > 0; }) };
   });
 }
 /** A private reminder to everyone who has not sent this assignment. */
@@ -309,7 +353,7 @@ function teacherTaskFile(token, id, sid, fid) {
 function tasksFor_(auth, places) {
   return tb_('Tasks').rows.filter(function (t) { return bool_(t.Open) && placeFor_(places, t); }).map(function (t) {
     const o = taskOut_(t), k = auth.sid.toUpperCase(), w = works_(o.id)[k], m = marks_(o.id)[k], back = !!(m && bool_(m.Returned));
-    return { id: o.id, course: placeFor_(places, t).name, title: o.title, details: o.details, link: o.link, due: o.due, outOf: o.outOf, late: o.late, files: o.files, work: workOut_(w),
+    return { id: o.id, course: placeFor_(places, t).name, title: o.title, details: o.details, link: o.link, due: o.due, outOf: o.outOf, late: o.late, files: o.files, rubric: o.rubric, parts: back ? partsOf_(m, o.rubric) : null, work: workOut_(w),
       returned: back, mark: back && str_(m.Mark) !== '' ? Number(m.Mark) : null, comment: back ? plain_(m.Comment) : '' };
   }).sort(function (a, b) { return (a.due || 9e15) - (b.due || 9e15); });
 }
@@ -393,6 +437,171 @@ function studentCheckin(token, id, code, device) {
   return { ok: true };
 }
 
+// ── Exit ticket: one or two short questions at the end of a class ──
+const EXIT_LATE = 60 * 60000;               // answers that waited on a phone without internet are still taken for an hour
+/** The open tickets are kept in one property, so that a whole class can load the page without reading a sheet. */
+function exits_() { return parse_(PropertiesService.getScriptProperties().getProperty('cw:exits'), []).filter(function (e) { return e.until + EXIT_LATE > Date.now(); }); }
+function keepExits_(l) { PropertiesService.getScriptProperties().setProperty('cw:exits', JSON.stringify(l)); }
+function exitRow_(id) { const T = tb_('Exits'), r = T.rows.find(function (x) { return str_(x.ID) === str_(id); }); if (!r) throw new Error('This exit ticket was deleted.'); return { T: T, r: r }; }
+/** Only the time changes; the questions stay as they were written. */
+function endExit_(T, r, now) { T.sheet.getRange(r._row, T.head.indexOf('Until') + 1).setValue(now); }
+/** The newest answer of each student. */
+function exitAnswers_(id) { const o = {}; tb_('ExitAnswers').rows.forEach(function (a) { if (str_(a.ID) === str_(id)) { const k = str_(a.SID).toUpperCase(); if (!o[k] || time_(a.At) >= time_(o[k].At)) o[k] = a; } }); return o; }
+function exitOut_(r) { return { id: str_(r.ID), course: courseOf_(r), group: str_(r.Group), q1: plain_(r.Q1), q2: plain_(r.Q2), at: time_(r.At), until: time_(r.Until), open: time_(r.Until) > Date.now() }; }
+
+/** x: { key, course, group, q1, q2, until }. The same key, sent again after a lost connection, opens one ticket only. */
+function teacherOpenExit(token, x) {
+  teacherAuth_(token); x = x || {};
+  const q1 = long_(x.q1, 200), q2 = long_(x.q2, 200), course = str_(x.course).toUpperCase(), group = group_(x.group), now = Date.now(), id = 'x' + str_(x.key).replace(/[^a-z0-9]/gi, '').slice(0, 24);
+  if (!q1) throw new Error('Write the first question.');
+  if (!course) throw new Error('Choose a course first.');
+  if (id.length < 9) throw new Error('Please try again.');
+  const until = Math.min(Math.max(Number(x.until) || 0, now + 60000), now + 3 * 864e5);
+  const made = withLock_(function () {
+    tb_('ExitAnswers', true); const T = tb_('Exits', true); if (T.rows.some(function (r) { return str_(r.ID) === id; })) return false;
+    const l = exits_(); if (l.filter(function (e) { return e.until > now; }).length >= 5) throw new Error('Five exit tickets are already open. Close one first.');
+    // a new ticket for the same students takes the place of the one before
+    l.forEach(function (e) { if (e.until > now && e.course === course && e.group === group) { e.until = now; T.rows.forEach(function (r) { if (str_(r.ID) === e.id) endExit_(T, r, now); }); } });
+    add_('Exits', { ID: id, Course: course, Group: group, Q1: q1, Q2: q2, At: now, Until: until });
+    l.push({ id: id, course: course, group: group, q1: q1.slice(1), q2: q2.slice(1), at: now, until: until });
+    keepExits_(l.filter(function (e) { return e.until <= now; }).slice(-3).concat(l.filter(function (e) { return e.until > now; }))); stamp_();
+    return true;
+  });
+  if (made) tell_(course, group, 'Exit ticket: please answer before you go');
+  return { id: id };
+}
+function teacherCloseExit(token, id) {
+  teacherAuth_(token);
+  return withLock_(function () {
+    const x = exitRow_(id), now = Date.now(); if (time_(x.r.Until) > now) endExit_(x.T, x.r, now);
+    keepExits_(exits_().map(function (e) { if (e.id === str_(id)) e.until = Math.min(e.until, now); return e; })); stamp_();
+    return { ok: true };
+  });
+}
+function teacherDeleteExit(token, id) {
+  teacherAuth_(token);
+  return withLock_(function () {
+    keepExits_(exits_().filter(function (e) { return e.id !== str_(id); }));
+    ['Exits', 'ExitAnswers'].forEach(function (s) { drop_(s, id); });
+    stamp_(); return { ok: true };
+  });
+}
+function teacherExits(token, course) {
+  teacherAuth_(token);
+  const by = {}; tb_('ExitAnswers').rows.forEach(function (a) { (by[str_(a.ID)] = by[str_(a.ID)] || {})[str_(a.SID).toUpperCase()] = true; });
+  return tb_('Exits').rows.filter(function (r) { return same_(r.Course, course); }).map(function (r) {
+    const o = exitOut_(r), got = by[o.id] || {}, who = people_(o.course, o.group);
+    o.total = who.length; o.sent = who.filter(function (p) { return got[p.sid.toUpperCase()]; }).length; return o;
+  }).sort(function (a, b) { return b.at - a.at; });
+}
+function teacherExitAnswers(token, id) {
+  teacherAuth_(token);
+  const t = exitOut_(exitRow_(id).r), got = exitAnswers_(id);
+  return { exit: t, rows: people_(t.course, t.group).map(function (p) { const a = got[p.sid.toUpperCase()]; return Object.assign(p, { at: a ? time_(a.At) : null, a1: a ? plain_(a.A1) : '', a2: a ? plain_(a.A2) : '' }); }) };
+}
+/** The quick note of who has answered lasts six hours; after that the sheet is asked. */
+function exitDone_(e, sid) { const k = sid.toUpperCase(); return cache_().get('ex:' + e.id + ':' + k) === '1' || (Date.now() > e.at + 5 * 60 * 60000 && !!exitAnswers_(e.id)[k]); }
+function exitsFor_(auth, places) {
+  const now = Date.now();
+  return exits_().filter(function (e) { return e.until > now; }).map(function (e) {
+    const p = placeFor_(places, { Course: e.course, Group: e.group }); if (!p) return null;
+    return { id: e.id, course: p.name, q1: e.q1, q2: e.q2, left: e.until - now, done: exitDone_(e, auth.sid) };
+  }).filter(Boolean);
+}
+/** Only adds a row, so a whole class can send in the last minute. Sent twice after a lost connection, it still counts once. */
+function studentSendExit(token, id, x) {
+  const auth = studentAuth_(token), e = exits_().find(function (t) { return t.id === str_(id); }), a1 = long_(x && x.a1, 1000), a2 = long_(x && x.a2, 1000), k = 'ex:' + str_(id) + ':' + auth.sid.toUpperCase();
+  if (!e) throw new Error('This exit ticket is closed.');
+  if (!placeFor_(places_(auth), { Course: e.course, Group: e.group })) throw new Error('This exit ticket is for another class.');
+  if (!a1 && !a2) throw new Error('Write something first.');
+  if (exitDone_(e, auth.sid)) return { ok: true };
+  add_('ExitAnswers', { ID: e.id, SID: auth.sid, At: Date.now(), A1: a1, A2: e.q2 ? a2 : '' });
+  cache_().put(k, '1', CACHE_SEC);
+  return { ok: true };
+}
+
+// ── Word lists: short practice, and difficult words come back sooner ──
+const WORD_WAIT = [0, 18, 66, 162, 330, 714];          // hours until a word comes back, after 0 to 5 good answers in a row
+function wordSet_(id) { const T = tb_('WordSets'), r = T.rows.find(function (x) { return str_(x.ID) === str_(id); }); if (!r) throw new Error('This word list was deleted.'); return { T: T, r: r }; }
+function wordsOut_(r) { return { id: str_(r.ID), course: courseOf_(r), group: str_(r.Group), title: plain_(r.Title), open: bool_(r.Open), at: time_(r.At), words: parse_(r.Words, []) }; }
+/** Every practice of one list, the oldest first; the same practice sent twice counts once. */
+function wordRows_(id) {
+  const had = {};
+  return tb_('WordWork').rows.filter(function (r) { const k = str_(r.SID).toUpperCase() + '|' + str_(r.CID); if ((id && str_(r.ID) !== id) || had[k]) return false; had[k] = true; return true; })
+    .map(function (r) { const l = function (v) { return plain_(v).split(',').filter(Boolean); }; return { id: str_(r.ID), sid: str_(r.SID).toUpperCase(), at: time_(r.At), right: l(r.Right), wrong: l(r.Wrong) }; }).sort(function (a, b) { return a.at - b.at; });
+}
+/** { wordId: { b: good answers in a row, d: when it comes back } }. js/words.js counts in the same way. */
+function wordState_(rows) {
+  const o = {};
+  rows.forEach(function (r) {
+    r.right.forEach(function (w) { const x = o[w] || { b: 0, d: 0 }; if (r.at >= x.d) { x.b = Math.min(5, x.b + 1); x.d = r.at + WORD_WAIT[x.b] * 36e5; } o[w] = x; });
+    r.wrong.forEach(function (w) { o[w] = { b: 0, d: r.at }; });
+  });
+  return o;
+}
+/** x: { id or key, course, group, title, words: [{ w, m, x }], open }. */
+function teacherSaveWords(token, x) {
+  teacherAuth_(token); x = x || {};
+  const title = long_(x.title, 120), course = str_(x.course).toUpperCase(), group = group_(x.group), key = 'w' + str_(x.key).replace(/[^a-z0-9]/gi, '').slice(0, 24);
+  if (!title) throw new Error('Enter a title.');
+  if (!course) throw new Error('Choose a course first.');
+  const seen = {}, list = (Array.isArray(x.words) ? x.words : []).map(function (w) { return { w: str_(w && w.w).slice(0, 80), m: str_(w && w.m).slice(0, 200), x: str_(w && w.x).slice(0, 300) }; }).filter(function (w) { const k = w.w.toLowerCase(); if (!w.w || !w.m || seen[k]) return false; seen[k] = true; return true; });
+  if (list.length < 2) throw new Error('Write at least two words, each with its meaning.');
+  if (list.length > 100) throw new Error('One list can have up to 100 words. Make a second list for the rest.');
+  if (!x.id && key.length < 9) throw new Error('Please try again.');
+  const out = withLock_(function () {
+    tb_('WordWork', true); const T = tb_('WordSets', true), old = T.rows.find(function (r) { return str_(r.ID) === (x.id ? str_(x.id) : key); });
+    if (x.id && !old) throw new Error('This word list was deleted.');
+    if (!x.id && old) return { id: key, fresh: false };
+    // a word keeps its number while the list is edited, so nobody loses their progress
+    const had = {}; let n = 0; if (old) parse_(old.Words, []).forEach(function (w) { had[w.w.toLowerCase()] = w.i; n = Math.max(n, w.i); });
+    list.forEach(function (w) { w.i = had[w.w.toLowerCase()] || ++n; });
+    const json = JSON.stringify(list); if (json.length > 48000) throw new Error('This list is too long. Make a second list for the rest.');
+    const v = { Title: title, Group: group, Words: json, Open: x.open !== false }, was = old && bool_(old.Open);
+    if (old) writeRow_(T, Object.assign(old, v, { Title: title })); else add_('WordSets', Object.assign({ ID: key, Course: course, At: Date.now() }, v));
+    stamp_(); return { id: old ? str_(old.ID) : key, fresh: v.Open && !was };
+  });
+  if (out.fresh) tell_(course, group, 'New words to practise: ' + title.slice(1));
+  return { id: out.id };
+}
+function teacherDeleteWords(token, id) {
+  teacherAuth_(token);
+  return withLock_(function () { ['WordSets', 'WordWork'].forEach(function (s) { drop_(s, id); }); stamp_(); return { ok: true }; });
+}
+function teacherWordSets(token, course) {
+  teacherAuth_(token);
+  const by = {}; tb_('WordWork').rows.forEach(function (r) { (by[str_(r.ID)] = by[str_(r.ID)] || {})[str_(r.SID).toUpperCase()] = true; });
+  return tb_('WordSets').rows.filter(function (r) { return same_(r.Course, course); }).map(function (r) { const o = wordsOut_(r), who = people_(o.course, o.group), got = by[o.id] || {}; o.total = who.length; o.sent = who.filter(function (p) { return got[p.sid.toUpperCase()]; }).length; return o; }).sort(function (a, b) { return b.at - a.at; });
+}
+function teacherWordReport(token, id) {
+  teacherAuth_(token);
+  const set = wordsOut_(wordSet_(id).r), rows = wordRows_(set.id), by = {}, n = {};
+  rows.forEach(function (r) { (by[r.sid] = by[r.sid] || []).push(r); });
+  const who = people_(set.course, set.group), mine = {}; who.forEach(function (p) { mine[p.sid.toUpperCase()] = true; });
+  rows.forEach(function (r) { if (!mine[r.sid]) return; r.right.forEach(function (w) { (n[w] = n[w] || [0, 0])[0]++; }); r.wrong.forEach(function (w) { (n[w] = n[w] || [0, 0])[1]++; }); });
+  return { set: set, words: set.words.map(function (w) { const c = n[w.i] || [0, 0]; return { i: w.i, right: c[0], wrong: c[1] }; }), rows: who.map(function (p) {
+    const l = by[p.sid.toUpperCase()] || [], st = wordState_(l), days = {}; l.forEach(function (r) { days[Math.floor(r.at / 864e5)] = true; });
+    return Object.assign(p, { days: Object.keys(days).length, last: l.length ? l[l.length - 1].at : null, known: set.words.filter(function (w) { return st[w.i] && st[w.i].b >= 3; }).length });
+  }) };
+}
+function wordsFor_(places) { return tb_('WordSets').rows.filter(function (r) { return bool_(r.Open) && placeFor_(places, r); }).map(function (r) { return { id: str_(r.ID), title: plain_(r.Title) }; }); }
+function studentWords(token) {
+  const auth = studentAuth_(token), places = places_(auth), me = auth.sid.toUpperCase(), rows = wordRows_('').filter(function (r) { return r.sid === me; });
+  return { now: Date.now(), sets: tb_('WordSets').rows.filter(function (r) { return bool_(r.Open) && placeFor_(places, r); }).map(function (r) { const o = wordsOut_(r); return { id: o.id, title: o.title, course: placeFor_(places, r).name, at: o.at, words: o.words, state: wordState_(rows.filter(function (x) { return x.id === o.id; })) }; }).sort(function (a, b) { return b.at - a.at; }) };
+}
+/** x: { key, right: [word numbers], wrong: [...] }: one short practice. */
+function studentSendWords(token, id, x) {
+  const auth = studentAuth_(token), set = wordSet_(id).r, key = str_(x && x.key).replace(/[^a-z0-9]/gi, '').slice(0, 40), k = 'wd:' + auth.sid.toUpperCase() + ':' + key;
+  if (!placeFor_(places_(auth), set)) throw new Error('This word list is for another class.');
+  const known = {}; parse_(set.Words, []).forEach(function (w) { known[w.i] = true; });
+  const pick = function (l) { const had = {}; return (Array.isArray(l) ? l : []).slice(0, 200).map(Number).filter(function (n) { if (!known[n] || had[n]) return false; had[n] = true; return true; }); };
+  const wrong = pick(x && x.wrong), right = pick(x && x.right).filter(function (n) { return wrong.indexOf(n) < 0; });
+  if (!key || (!right.length && !wrong.length) || cache_().get(k)) return { ok: true };
+  add_('WordWork', { ID: str_(id), SID: auth.sid, At: Date.now(), CID: key, Right: long_(right.join(','), 2000), Wrong: long_(wrong.join(','), 2000) });
+  cache_().put(k, '1', CACHE_SEC);
+  return { ok: true };
+}
+
 // ── A student's own attendance, only while the teacher shares it ──
 /** data: { studentId: [classes held, present, late, absent, excused] }; null stops sharing. */
 function teacherShareAttendance(token, course, data) {
@@ -422,6 +631,6 @@ function liveFor_(places) { const l = live_(), p = l && placeFor_(places, { Cour
 function studentPing(token) { studentAuth_(token); return PropertiesService.getScriptProperties().getProperty('cw:stamp') || '0'; }
 function studentClass(token) {
   const auth = studentAuth_(token), places = places_(auth), p = PropertiesService.getScriptProperties();
-  return { stamp: p.getProperty('cw:stamp') || '0', courses: places.map(function (x) { return { id: x.course, name: x.name }; }), notices: noticesFor_(auth, places), tasks: tasksFor_(auth, places), checkin: checkinFor_(auth, places), live: liveFor_(places),
+  return { stamp: p.getProperty('cw:stamp') || '0', courses: places.map(function (x) { return { id: x.course, name: x.name }; }), notices: noticesFor_(auth, places), tasks: tasksFor_(auth, places), checkin: checkinFor_(auth, places), live: liveFor_(places), exits: exitsFor_(auth, places), words: wordsFor_(places),
     attendance: places.map(function (x) { const a = parse_(p.getProperty('cw:att:' + x.course), {})[auth.sid.toUpperCase()]; return a ? { course: x.name, v: a } : null; }).filter(Boolean) };
 }

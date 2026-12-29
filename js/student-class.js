@@ -11,8 +11,8 @@
   const link = (u) => (u ? '<p><a href="' + esc(u) + '" target="_blank" rel="noopener noreferrer" dir="ltr">' + esc(u.replace(/^https?:\/\//, '').slice(0, 70)) + '</a></p>' : '');
 
   // ---------- the home page: one list, or collections ----------
-  const ICO = { quiz: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13l2 2 4-4"/>', tasks: '<path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/>', news: '<path d="M4 10v4h3l8 4V6L7 10zM18.5 9.5a4 4 0 0 1 0 5"/>', private: '<path d="M4 6h16v11H9l-5 4z"/>', live: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>', marks: '<path d="M5 20V10M12 20V4M19 20v-7"/>', bell: '<path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/>', att: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4M16 3v4M8.5 13.5l2.5 2.5 4.5-5"/>' };
-  const NAME = { quiz: 'Quizzes', tasks: 'Assignments', news: 'Announcements', private: 'Messages', live: 'Live class', marks: 'Marks', att: 'Attendance', bell: 'Notifications' };
+  const ICO = { words: '<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11M9 8h6"/>', quiz: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13l2 2 4-4"/>', tasks: '<path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/>', news: '<path d="M4 10v4h3l8 4V6L7 10zM18.5 9.5a4 4 0 0 1 0 5"/>', private: '<path d="M4 6h16v11H9l-5 4z"/>', live: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>', marks: '<path d="M5 20V10M12 20V4M19 20v-7"/>', bell: '<path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/>', att: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4M16 3v4M8.5 13.5l2.5 2.5 4.5-5"/>' };
+  const NAME = { quiz: 'Quizzes', tasks: 'Assignments', news: 'Announcements', private: 'Messages', live: 'Live class', words: 'Words', marks: 'Marks', att: 'Attendance', bell: 'Notifications' };
   const chip = (k) => '<span class="stu-chip k-' + k + '"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true">' + ICO[k] + '</svg></span>', pill = (s) => (s ? '<span class="pill ' + s[0] + '">' + s[1] + '</span>' : '');
   const EMPTY = { notices: [], tasks: [], attendance: [] }; let failed = false;
   let view = get('lectern-stu-view') === 'tiles' ? 'tiles' : 'list', sec = '';
@@ -43,10 +43,10 @@
   const group = (h, l) => (l.length ? '<h3 class="stu-lab">' + h + '</h3><div class="card stu-list">' + l.map(row).join('') + '</div>' : '');
   function drawMain() {
     heading();
-    const all = rows(), has = { marks: !!$('myMarks').innerHTML, att: (K || EMPTY).attendance.length > 0 }, extra = ['live', 'marks', 'att'].filter((k) => has[k] !== false);
+    const all = rows(), has = { marks: !!$('myMarks').innerHTML, att: (K || EMPTY).attendance.length > 0, words: ((K || EMPTY).words || []).length > 0 }, extra = ['words', 'live', 'marks', 'att'].filter((k) => has[k] !== false);
     if (view === 'list') {
       const todo = all.filter((r) => r.todo), rest = all.filter((r) => !r.todo);
-      $('cwAll').innerHTML = (todo.length ? group('To do now', todo) : !K ? '' : '<div class="card stu-calm"><p>You have nothing to do now.</p></div>') + group('Everything else', rest) + group('More', extra.map((k) => ({ k, go: k, name: NAME[k] })));
+      $('cwAll').innerHTML = (todo.length ? group('To do now', todo) : !K || exitsNow().length ? '' : '<div class="card stu-calm"><p>You have nothing to do now.</p></div>') + group('Everything else', rest) + group('More', extra.map((k) => ({ k, go: k, name: NAME[k] })));
     } else {
       $('cwAll').innerHTML = '<div class="stu-tiles">' + ['quiz', 'tasks', 'news', 'private'].concat(extra).map((k) => { const l = all.filter((r) => r.k === k), n = l.filter((r) => r.todo).length; return '<button type="button" class="card stu-tile" data-go="' + k + '">' + chip(k) + (n ? '<span class="stu-num">' + n + '</span>' : '') + '<b>' + NAME[k] + '</b><small class="muted">' + (extra.includes(k) ? 'Open' : n ? (k === 'news' || k === 'private' ? 'New' : 'To do') : l.length ? 'Up to date' : 'Nothing here yet.') + '</small></button>'; }).join('') + '</div>';
     }
@@ -65,7 +65,7 @@
   function big(on) { document.documentElement.classList.toggle('big-text', on); $('btnBig').setAttribute('aria-pressed', String(on)); $('bigPill').textContent = on ? 'On' : 'Off'; $('bigPill').className = 'pill' + (on ? ' ok' : ''); }
   function go(k, b) {
     menu(false);
-    if (NAME[k]) { if (!K && /^(tasks|news|private)$/.test(k)) return; sec = k; place(); scrollTo(0, 0); return; }
+    if (NAME[k]) { if (!K && /^(tasks|news|private)$/.test(k)) return; sec = k; place(); scrollTo(0, 0); if (k === 'words') window.LecternWords.open(); return; }
     const i = +k.slice(1); if (k[0] === 'n') openNote(K.notices[i], b); else if (k[0] === 't') openTask(K.tasks[i]);
     else { const q = $('quizList').querySelector('button[data-i="' + i + '"]'); if (q) q.click(); else go('quiz'); }
   }
@@ -95,7 +95,7 @@
   }
   function draw() {
     if (!K) return;
-    liveCard(); bell();
+    liveCard(); bell(); drawExit();
     const c = K.checkin, unread = K.notices.filter((n) => !n.read), part = (one) => K.notices.filter((n) => n.one === one).map(noteCard).join('') || none;
     $('cwIn').innerHTML = !c ? '' : c.done ? '<div class="card stu-in"><h2>You are checked in</h2><p class="own muted" dir="auto">' + esc(c.course) + '</p></div>'
       : '<form class="card stu-in" id="inForm"><h2>Attendance is open</h2><p class="own muted" dir="auto">' + esc(c.course) + '</p>' + (c.code ? '<label for="inCode">Type the code on the class screen</label><input type="text" id="inCode" dir="ltr" inputmode="numeric" autocomplete="off" maxlength="4" required>' : '') + '<button class="btn" id="inGo">I am here</button><div class="err" id="inErr" role="alert"></div></form>';
@@ -107,12 +107,12 @@
     document.querySelectorAll('[data-t]').forEach((b) => { b.onclick = () => openTask(K.tasks[+b.dataset.t]); });
     if ($('inForm')) $('inForm').onsubmit = (e) => { e.preventDefault(); checkin($('inCode') ? $('inCode').value : ''); };
     drawMain(); place();
-    const n = unread.length + (c && !c.done ? 1 : 0); try { if (navigator.setAppBadge) (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => {}); } catch (e) { /* no badges here */ }
+    const n = unread.length + (c && !c.done ? 1 : 0) + exitsNow().filter((e) => e.state === 'open').length; try { if (navigator.setAppBadge) (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => {}); } catch (e) { /* no badges here */ }
   }
   async function refresh() {
     const typed = $('inCode') && $('inCode').value, had = $('inCode') === document.activeElement;
     const tk = H.token(), k = await H.call('studentClass', tk); if (H.token() !== tk) return;   // signed out while it was loading
-    K = k; stamp = K.stamp; if (K.live) K.live.end = Date.now() + K.live.left; draw();
+    K = k; stamp = K.stamp; if (K.live) K.live.end = Date.now() + K.live.left; keepExits(); draw(); flush(); window.LecternWords.send();
     if ($('inCode') && typed) $('inCode').value = typed; if ($('inCode') && had) $('inCode').focus();
     if (code && K.checkin && !K.checkin.done) { const c = code; code = ''; await checkin(c); }
   }
@@ -121,6 +121,53 @@
     try { await H.call('studentCheckin', H.token(), K.checkin.id, String(v), device()); K.checkin.done = true; if (navigator.vibrate) navigator.vibrate(60); draw(); }
     catch (e) { if (H.sessionError(e)) return; if (/closed/.test(e)) { H.toast(String(e)); return refresh(); } b.disabled = false; $('inErr').textContent = e; if ($('inCode')) { $('inCode').value = ''; $('inCode').focus(); } }
   }
+  // ---------- exit ticket: the answers stay on this phone until they have arrived ----------
+  let tickets = {}, thanks = {}, exitLook = '', exitBusy = false, exitRun = 0;
+  const exitKey = (id) => 'lx_x_' + H.sid() + '_' + id, exitDraft = (id) => { try { return JSON.parse(get(exitKey(id))) || {}; } catch (e) { return {}; } };
+  /** Tickets with answers that wait on this phone, also after the teacher has closed them. */
+  const waiting = () => { const p = exitKey(''), out = []; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.startsWith(p)) out.push(k.slice(p.length)); } } catch (e) { /* storage blocked */ } return out; };
+  function keepExits() {
+    const old = tickets; tickets = {}; (K.exits || []).forEach((e) => { e.end = Date.now() + e.left; if (!e.done) tickets[e.id] = e; else if (!exitDraft(e.id).go) put(exitKey(e.id), null); });
+    waiting().forEach((id) => { const d = exitDraft(id); if (tickets[id]) return; if (old[id] && (d.a1 || d.a2) && !(K.exits || []).some((e) => e.id === id)) tickets[id] = Object.assign(old[id], { over: true }); else if (!d.go) put(exitKey(id), null); });
+  }
+  const exitsNow = () => (!K ? [] : Object.values(tickets).map((e) => ({ e, state: exitDraft(e.id).go ? 'wait' : 'open' })).concat(waiting().filter((id) => !tickets[id] && exitDraft(id).go).map((id) => ({ e: { id }, state: 'wait' })), Object.values(thanks).map((e) => ({ e, state: 'done' }))));
+  function drawExit(force) {
+    const l = exitsNow(), look = JSON.stringify(l.map((x) => [x.e.id, x.state, !!x.e.over, x.state === 'wait' && exitBusy])); if (look === exitLook && !force) return; exitLook = look;     // never redrawn while the student is typing
+    $('cwExit').innerHTML = l.map(({ e, state }) => { const d = exitDraft(e.id), head = '<h2>Exit ticket</h2>' + (e.course && courses().length > 1 ? '<p class="own muted" dir="auto">' + esc(e.course) + '</p>' : ''), field = (n) => '<label for="x' + n + e.id + '" class="own" dir="auto">' + esc(e['q' + n]) + '</label><textarea class="own" dir="auto" rows="2" maxlength="1000" id="x' + n + e.id + '" data-a="a' + n + '">' + esc(d['a' + n] || '') + '</textarea>';
+      return state === 'done' ? '<div class="card stu-exit" role="status">' + head + '<p>Thank you. Your answers were sent.</p></div>'
+        : state === 'wait' ? '<div class="card stu-exit" role="status">' + head + (exitBusy ? '<p>Saved on this phone. Sending…</p>' : '<p>Saved on this phone. It will be sent when the connection is back.</p><button type="button" class="btn ghost" data-now>Try now</button>') + '</div>'
+          : '<form class="card stu-exit" data-exit="' + esc(e.id) + '">' + head + (e.over ? '<p class="muted">The time is over, but you can still send your answers.</p>' : '') + field(1) + (e.q2 ? field(2) : '') + '<div class="err" role="alert"></div><button class="btn block">Send</button></form>'; }).join('');
+    document.querySelectorAll('[data-now]').forEach((b) => { b.onclick = flush; });
+    document.querySelectorAll('[data-exit]').forEach((f) => {
+      const id = f.dataset.exit, read = (go) => { const d = { go }; f.querySelectorAll('[data-a]').forEach((t) => { d[t.dataset.a] = t.value; }); return d; };
+      f.oninput = () => { f.querySelector('.err').textContent = ''; put(exitKey(id), JSON.stringify(read(false))); };
+      f.onsubmit = async (ev) => {
+        ev.preventDefault(); const d = read(true); if (!Object.keys(d).some((k) => k !== 'go' && d[k].trim())) { f.querySelector('.err').textContent = 'Write something first.'; f.querySelector('textarea').focus(); return; }
+        put(exitKey(id), JSON.stringify(d)); if (exitDraft(id).go) { await flush(); return; }
+        // this phone does not let pages save anything: send directly, and keep the text on the screen until it has arrived
+        const b = f.querySelector('.btn'); b.disabled = true;
+        try { await H.call('studentSendExit', H.token(), id, d); arrived(id); drawExit(); } catch (x) { b.disabled = false; if (!H.sessionError(x)) f.querySelector('.err').textContent = x; }
+      };
+    });
+  }
+  const arrived = (id) => { thanks[id] = tickets[id] || { id }; delete tickets[id]; const k = ((K || {}).exits || []).find((e) => e.id === id); if (k) k.done = true; };
+  /** Sends what waits on this phone. The server keeps one answer from each student, so sending twice does no harm. */
+  async function flush() {
+    const tk = H && H.token(); if (!tk || exitBusy) return; const l = waiting().filter((id) => exitDraft(id).go); if (!l.length) return;
+    const me = ++exitRun; exitBusy = true; drawExit(); let changed = false;
+    for (const id of l) {
+      const key = exitKey(id), d = exitDraft(id);
+      try { await H.call('studentSendExit', tk, id, { a1: d.a1 || '', a2: d.a2 || '' }); put(key, null); if (me !== exitRun) return; arrived(id); changed = true; }
+      catch (e) {
+        if (me !== exitRun) return;
+        if (H.sessionError(e)) break;
+        if (/busy or lost/.test(e)) continue;
+        delete tickets[id]; put(key, null); H.toast(String(e && e.message ? e.message : e)); changed = true;      // closed or deleted
+      }
+    }
+    exitBusy = false; if (K) { drawExit(true); if (changed) draw(); }
+  }
+  addEventListener('online', () => { if (K) flush(); });
   // ---------- one message, on a page of its own ----------
   const talkHtml = (l) => l.map((x) => '<div class="tk ' + x.who + '"><small class="muted">' + (x.who === 'me' ? '<span>You</span>' : x.who === 'teacher' ? '<span>Teacher</span>' : '<span class="own" dir="auto">' + esc(x.name) + '</span>') + '<span class="own"> · ' + when(x.at) + '</span></small><p class="own" dir="auto">' + esc(x.text) + '</p></div>').join('');
   async function openNote(n, b) {
@@ -153,8 +200,8 @@
   const draftKey = (t) => 'lx_w_' + H.sid() + '_' + t.id;   // each student has their own draft, also on a shared phone
   function openTask(t) {
     task = t; const w = t.work, shut = t.returned || (t.due && Date.now() > t.due + 60000 && !t.late), draft = get(draftKey(t)); files = w ? w.files.slice() : [];
-    $('v-task').innerHTML = '<div class="card"><div class="row"><button class="btn ghost sm" id="tBack">‹ Back</button></div><h1 class="own" dir="auto" style="margin-top:12px">' + esc(t.title) + '</h1><p class="own muted" dir="auto">' + esc(t.course) + '</p>' + (t.due ? '<p class="muted">Send before <bdi class="own">' + when(t.due) + '</bdi></p>' : '') + (t.details ? '<p class="own stu-msg" dir="auto">' + esc(t.details) + '</p>' : '') + link(t.link) + '</div>' +
-      (t.returned ? '<div class="card"><h2>Your result</h2>' + (t.mark !== null ? '<div class="bigscore own">' + t.mark + (t.outOf ? ' <span>/ ' + t.outOf + '</span>' : '') + '</div>' : '') + (t.comment ? '<div class="fb own" dir="auto">' + esc(t.comment) + '</div>' : '') + '</div>' : '') +
+    $('v-task').innerHTML = '<div class="card"><div class="row"><button class="btn ghost sm" id="tBack">‹ Back</button></div><h1 class="own" dir="auto" style="margin-top:12px">' + esc(t.title) + '</h1><p class="own muted" dir="auto">' + esc(t.course) + '</p>' + (t.due ? '<p class="muted">Send before <bdi class="own">' + when(t.due) + '</bdi></p>' : '') + (t.details ? '<p class="own stu-msg" dir="auto">' + esc(t.details) + '</p>' : '') + link(t.link) + ((t.rubric || []).length && !t.parts ? '<h3 style="margin:14px 0 0">How it is marked</h3><div class="parts">' + t.rubric.map((c) => '<div><span class="own" dir="auto">' + esc(c.n) + '</span><b class="own">' + c.p + '</b></div>').join('') + '</div>' : '') + '</div>' +
+      (t.returned ? '<div class="card"><h2>Your result</h2>' + (t.mark !== null ? '<div class="bigscore own">' + t.mark + (t.outOf ? ' <span>/ ' + t.outOf + '</span>' : '') + '</div>' : '') + (t.parts ? '<div class="parts">' + t.rubric.map((c, i) => '<div><span class="own" dir="auto">' + esc(c.n) + '</span><b class="own">' + t.parts[i] + ' / ' + c.p + '</b></div>').join('') + '</div>' : '') + (t.comment ? '<div class="fb own" dir="auto">' + esc(t.comment) + '</div>' : '') + '</div>' : '') +
       '<div class="card"><h2>Your work</h2>' + (w ? '<p class="muted">Sent <bdi class="own">' + when(w.at) + '</bdi></p>' : '') +
       (shut ? (w ? (w.text ? '<p class="own stu-msg" dir="auto">' + esc(w.text) + '</p>' : '') + link(w.link) + '<div class="stu-files" id="tFiles"></div>' : '<p class="muted">' + (t.returned ? 'You did not send this assignment.' : 'The time for this assignment is over.') + '</p>')
         : '<label class="fld" for="tText">Write your answer here</label><textarea id="tText" class="own" dir="auto" rows="7">' + esc(draft !== null ? draft : w ? w.text : '') + '</textarea><label class="fld" for="tLink">Or add a link</label><input type="text" id="tLink" class="own" dir="ltr" inputmode="url" value="' + esc(w ? w.link : '') + '">' +
@@ -197,21 +244,21 @@
   async function look() {
     clearTimeout(timer); timer = setTimeout(look, 40000);
     if (!H || !H.token() || document.hidden || $('v-home').classList.contains('hidden') || !$('overlay').classList.contains('hidden')) return;
-    const tk = H.token();
-    try { const s = await H.call('studentPing', tk); if (H.token() === tk && (s !== stamp || (K && ((K.checkin && K.checkin.until < Date.now()) || (K.live && K.live.end < Date.now()))))) await refresh(); } catch (e) { if (H.token() === tk) H.sessionError(e); }
+    const tk = H.token(); flush();
+    try { const s = await H.call('studentPing', tk); if (H.token() === tk && (s !== stamp || (K && ((K.checkin && K.checkin.until < Date.now()) || (K.live && K.live.end < Date.now()) || (K.exits || []).some((e) => e.end < Date.now()))))) await refresh(); } catch (e) { if (H.token() === tk) H.sessionError(e); }
   }
   document.addEventListener('visibilitychange', () => { if (!document.hidden && K) look(); });
   function fromLink() { const m = /[#&]in=(\d{4})/.exec(location.hash); if (m) { code = m[1]; history.replaceState(null, '', location.pathname + location.search); } return !!m; }
   fromLink(); addEventListener('hashchange', () => { if (fromLink() && H && H.token()) { H.show('v-home'); refresh().catch(() => {}); } });
   window.LecternStudentClass = {
-    init(host) { H = host;
+    init(host) { H = host; window.LecternWords.init(host);
       $('btnMore').onclick = () => menu($('moreMenu').hidden); big(get('lectern-stu-big') === '1'); window.LecternTheme.set(window.LecternTheme.get());   // the menu then says the right mode
       $('btnBig').onclick = () => { const on = !document.documentElement.classList.contains('big-text'); put('lectern-stu-big', on ? '1' : null); big(on); };
       document.addEventListener('click', (e) => { if (!e.target.closest('#btnMore, #moreMenu')) menu(false); });
       document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('moreMenu').hidden) { menu(false); $('btnMore').focus(); } });
-      if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('message', (e) => { if (e.data && e.data.lectern === 'new' && H.token() && !$('v-home').classList.contains('hidden') && $('overlay').classList.contains('hidden')) H.reload(); }); document.querySelectorAll('[data-view]').forEach((b) => { b.onclick = () => { view = b.dataset.view; put('lectern-stu-view', view); drawMain(); }; }); $('cwBack').onclick = () => { sec = ''; draw(); scrollTo(0, 0); }; },
+      if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('message', (e) => { if (e.data && e.data.lectern === 'new' && H.token() && !$('v-home').classList.contains('hidden') && $('overlay').classList.contains('hidden')) H.reload(); }); document.querySelectorAll('[data-view]').forEach((b) => { b.onclick = () => { view = b.dataset.view; put('lectern-stu-view', view); drawMain(); }; }); $('cwBack').onclick = () => { if (sec === 'words') { window.LecternWords.stop(); window.LecternWords.send(); } sec = ''; draw(); scrollTo(0, 0); }; },
     redraw() { drawMain(); place(); },
     async home() { failed = false; P.keep(H.call, H.token(), H.sid()).then((now) => { if (now && K) { drawMain(); bell(); } }); const tk = H.token(); try { await refresh(); } catch (e) { if (H.token() !== tk) return; if (!H.sessionError(e) && !K) { failed = true; drawMain(); } } clearTimeout(timer); timer = setTimeout(look, 40000); },
-    clear() { menu(false); K = null; task = null; files = []; busy = false; if ($('cwAsk')) $('cwAsk').remove(); sec = ''; place(); code = ''; clearTimeout(timer); ['cwLive', 'cwBell', 'cwIn', 'cwAll', 'cwNews', 'cwPriv', 'cwTasks', 'cwAtt', 'v-note', 'v-task'].forEach((i) => { $(i).innerHTML = ''; }); try { if (navigator.clearAppBadge) navigator.clearAppBadge().catch(() => {}); } catch (e) { /* no badges here */ } },
+    clear() { menu(false); window.LecternWords.clear(); K = null; tickets = {}; thanks = {}; exitLook = ''; exitBusy = false; exitRun++; task = null; files = []; busy = false; if ($('cwAsk')) $('cwAsk').remove(); sec = ''; place(); code = ''; clearTimeout(timer); ['cwLive', 'cwBell', 'cwIn', 'cwExit', 'cwAll', 'cwNews', 'cwPriv', 'cwTasks', 'cwAtt', 'v-note', 'v-task'].forEach((i) => { $(i).innerHTML = ''; }); try { if (navigator.clearAppBadge) navigator.clearAppBadge().catch(() => {}); } catch (e) { /* no badges here */ } },
   };
 })();
