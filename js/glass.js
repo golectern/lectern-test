@@ -44,6 +44,17 @@
   // Apply theme immediately to avoid flash
   setTheme(getTheme());
 
+  // The left menu on a computer: open (icons and words) or closed (icons only). Remembered on every page.
+  const RAIL_KEY = 'lectern-rail';
+  const railClosed = () => document.documentElement.dataset.rail === 'closed';
+  const railWord = () => (railClosed() ? 'Open the menu' : 'Close the menu');
+  const setRail = (closed) => {
+    document.documentElement.dataset.rail = closed ? 'closed' : 'open';
+    document.querySelectorAll('[data-rail-fold]').forEach((b) => { b.title = railWord(); b.setAttribute('aria-label', railWord()); b.setAttribute('aria-expanded', String(!closed)); });
+  };
+  try { setRail(localStorage.getItem(RAIL_KEY) === 'closed'); } catch (e) { setRail(false); }
+  const foldBtn = () => `<button type="button" class="rail-fold" data-rail-fold title="${railWord()}" aria-label="${railWord()}" aria-expanded="${!railClosed()}"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg></button>`;
+
   const ICONS = {
     home: '<path d="M4 11 12 4l8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>',
     att: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4M16 3v4M8.5 13.5l2.5 2.5 4.5-5"/>',
@@ -63,7 +74,7 @@
   };
   const svg = (k) => '<svg viewBox="0 0 24 24" aria-hidden="true">' + ICONS[k] + '</svg>';
 
-  window.LecternTheme = { get: getTheme, set: setTheme, toggle: () => setTheme(getTheme() === 'light' ? 'dark' : 'light'), getSound, setSound, chime, svg };
+  window.LecternTheme = { get: getTheme, set: setTheme, toggle: () => setTheme(getTheme() === 'light' ? 'dark' : 'light'), getSound, setSound, chime, svg, foldBtn };
 
   // Inject ambient glow layer + optional live/ rail + Ctrl+K palette
   document.addEventListener('DOMContentLoaded', () => {
@@ -83,7 +94,7 @@
       rail.setAttribute('aria-label', 'Main menu');
       const go = (k, label, href, on) => `<a class="nav${on ? ' on' : ''}" href="${href}"${on ? ' aria-current="page"' : ''}>${svg(k)}${label}</a>`;
       rail.innerHTML =
-        `<div class="logo"><img src="${base}icons/lectern-l.svg" alt="">Lectern</div>` +
+        `<div class="logo"><img src="${base}icons/lectern-l.svg" alt="">Lectern${foldBtn()}</div>` +
         go('home', 'Home', base + 'index.html', false) +
         go('live', 'Slides and live', 'index.html', true) +
         go('acts', 'Activities', base + 'activities.html', false) +
@@ -110,7 +121,8 @@
     }
 
     // Add utility footer controls to existing rail on exams.html
-    const examsRail = document.getElementById('rail');
+    const examsRail = document.getElementById('rail'), logo = examsRail && examsRail.querySelector('.logo');
+    if (logo && !logo.querySelector('[data-rail-fold]')) logo.insertAdjacentHTML('beforeend', foldBtn());
     if (examsRail && !isLive && /(exams|activities|class)\.html/i.test(location.pathname)) {
       if (!examsRail.querySelector('.foot')) {
         const foot = document.createElement('div');
@@ -123,6 +135,23 @@
       }
     }
 
+    // With only icons showing, the name appears when the mouse is on the icon
+    document.addEventListener('mouseover', (e) => {
+      const n = e.target.closest && e.target.closest('.rail .nav, .live-rail .nav, .rail-util-btn');
+      if (n) n.title = parseFloat(getComputedStyle(n.querySelector('span') || n).fontSize) ? '' : n.textContent.trim();
+    });
+    document.addEventListener('keydown', (e) => {   // the phone-size menu on Slides and live
+      if (e.key === 'Escape') document.querySelectorAll('.live-rail.open, .live-rail-shade.open').forEach((x) => x.classList.remove('open'));
+    });
+    // Esc must not throw away a text that was just written: the first press asks, the second one closes
+    document.addEventListener('cancel', (e) => {
+      const d = e.target; if (!d.matches || !d.matches('dialog') || d.dataset.sure) return;
+      if (![...d.querySelectorAll('input[type=text], textarea')].some((x) => x.value.trim() && x.value !== x.defaultValue)) return;
+      e.preventDefault(); d.dataset.sure = '1'; setTimeout(() => { delete d.dataset.sure; }, 4000);
+      let p = d.querySelector('.esc-note'); if (!p) { p = document.createElement('p'); p.className = 'esc-note'; p.setAttribute('role', 'alert'); d.append(p); }
+      p.textContent = 'Not saved yet. Press Esc again to close without saving.'; p.scrollIntoView({ block: 'nearest' }); setTimeout(() => p.remove(), 4000);
+    }, true);
+
     // Event delegation for theme/sound/cmd toggles
     document.addEventListener('click', (e) => {
       if (e.target.closest('[data-theme-toggle]')) { window.LecternTheme.toggle(); return; }
@@ -133,6 +162,7 @@
         return;
       }
       if (e.target.closest('[data-cmd-open]')) { openCmd(); return; }
+      if (e.target.closest('[data-rail-fold]')) { setRail(!railClosed()); try { localStorage.setItem(RAIL_KEY, railClosed() ? 'closed' : 'open'); } catch (x) {} return; }
       if (e.target.closest('.live-menu-btn')) {
         const r = document.querySelector('.live-rail'), s = document.querySelector('.live-rail-shade');
         if (r && s) { r.classList.add('open'); s.classList.add('open'); }

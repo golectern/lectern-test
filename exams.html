@@ -576,7 +576,14 @@
     var t = e.target.closest('[data-f]'); if (!t) return;
     $('fStatus').value = $('fStatus').value === t.getAttribute('data-f') ? '' : t.getAttribute('data-f'); render();
   });
-  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !$('overlay').classList.contains('hidden')) closeModal(); });
+  // Esc closes a window; if something was just written there, the first press only warns
+  var escAt = 0;
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape' || $('overlay').classList.contains('hidden')) return;
+    var typed = Array.prototype.some.call($('modal').querySelectorAll('input[type=text], textarea'), function (x) { return x.value.trim() && x.value !== x.defaultValue; });
+    if (typed && Date.now() - escAt > 4000) { escAt = Date.now(); toast('Not saved yet. Press Esc again to close without saving.'); return; }
+    escAt = 0; closeModal();
+  });
   function dirtyUi() {
     var n = Object.keys(S.dirty).length, b = $('btnSaveAll');
     b.classList.toggle('hidden', !n);

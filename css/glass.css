@@ -670,3 +670,32 @@ body:has(.toolbar) #toasts { top: 64px; bottom: auto; }
 .code-big { white-space: nowrap; display: inline-block; }
 @media (max-width: 520px) { .aud-back + .aud-brand .aud-logo { display: none; } .aud-back + .aud-brand .dot { flex: none; } }
 @media (max-width: 520px) { .aud-back ~ .aud-team { margin-left: auto; } .aud-head:has(.aud-team) .aud-name { display: none; } .aud-head:has(.aud-team) .aud-brand { flex: none; } }
+
+/* The left menu on a computer can be closed to a narrow strip of icons */
+.rail-fold { display: none; }
+.esc-note { margin: 12px 0 0; font-weight: 600; color: var(--warn-ink); } [data-theme="light"] .esc-note { color: #92400e; }
+@media (min-width: 821px) {
+  html[data-rail="closed"] { --rail-w: 68px; }
+  .rail-fold { display: grid; place-items: center; flex: none; width: 40px; height: 40px; margin-left: auto; padding: 0; border: 1px solid transparent; border-radius: 10px; background: none; color: var(--soft); cursor: pointer; }
+  .rail-fold:hover { background: var(--glass-hover); color: var(--ink); border-color: var(--line); }
+  html[data-rail="closed"] :is(.rail, .live-rail) { padding-inline: 11px !important; overflow-x: hidden; scrollbar-width: none; }
+  html[data-rail="closed"] :is(.rail, .live-rail) .logo { padding: 0 0 10px; justify-content: center; font-size: 0 !important; gap: 0; }
+  html[data-rail="closed"] :is(.rail, .live-rail) .logo img { display: none; }
+  html[data-rail="closed"] .rail-fold { margin: 0; }
+  html[data-rail="closed"] :is(.rail, .live-rail) .nav { font-size: 0 !important; gap: 0; justify-content: center; padding-inline: 0 !important; }
+  html[data-rail="closed"] :is(.rail, .live-rail) .foot { padding-inline: 0; }
+  html[data-rail="closed"] .rail-util-btn { justify-content: center; gap: 0; padding-inline: 0; } html[data-rail="closed"] .rail-util-btn span { font-size: 0; }
+  html[data-rail="closed"] .rail .foot > p { font-size: 11px; line-height: 1.25; overflow-wrap: anywhere; } html[data-rail="closed"] .rail .foot > p:not(:has(b)) { display: none; }
+}
+/* Laptops: the whole menu fits without scrolling */
+@media (min-width: 821px) and (max-height: 860px) and (pointer: fine) {
+  :is(.rail, .live-rail) { padding-block: 12px !important; gap: 2px; } :is(.rail, .live-rail) .logo { padding-bottom: 8px; }
+  :is(.rail, .live-rail) .nav { min-height: 38px; padding-block: 6px !important; } :is(.rail, .live-rail) hr { margin: 6px 0; }
+}
+@media (min-width: 821px) and (max-height: 740px) and (pointer: fine) {
+  :is(.rail, .live-rail) .nav { min-height: 34px; padding-block: 4px !important; } :is(.rail, .live-rail) hr { margin: 4px 0; }
+  html:not([data-rail="closed"]) :is(.rail, .live-rail) .foot { grid-template-columns: repeat(3, 1fr); } html:not([data-rail="closed"]) .rail-util-btn { justify-content: center; gap: 0; } html:not([data-rail="closed"]) .rail-util-btn span { font-size: 0; }
+  .rail .foot > p { grid-column: 1 / -1; } html[data-rail="closed"] :is(.rail, .live-rail) .foot { gap: 2px; } html[data-rail="closed"] .rail-util-btn { padding-block: 5px; }
+}
+/* The header is never wider than the page under it */
+body:not(.embed) > .top { max-width: 1240px; }

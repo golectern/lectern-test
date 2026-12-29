@@ -43,13 +43,15 @@
   const group = (h, l) => (l.length ? '<h3 class="stu-lab">' + h + '</h3><div class="card stu-list">' + l.map(row).join('') + '</div>' : '');
   function drawMain() {
     heading();
-    const all = rows(), has = { marks: !!$('myMarks').innerHTML, att: (K || EMPTY).attendance.length > 0, bell: P.state() !== 'none' }, extra = ['live', 'marks', 'att', 'bell'].filter((k) => has[k] !== false);
+    const all = rows(), has = { marks: !!$('myMarks').innerHTML, att: (K || EMPTY).attendance.length > 0 }, extra = ['live', 'marks', 'att'].filter((k) => has[k] !== false);
     if (view === 'list') {
       const todo = all.filter((r) => r.todo), rest = all.filter((r) => !r.todo);
-      $('cwAll').innerHTML = (todo.length ? group('To do now', todo) : !K ? '' : '<div class="card stu-calm"><p>You have nothing to do now.</p></div>') + group('Everything else', rest) + group('More', extra.map((k) => ({ k, go: k, name: NAME[k], pill: k !== 'bell' ? null : P.state() === 'on' ? ['ok', 'On'] : ['', 'Off'] })));
+      $('cwAll').innerHTML = (todo.length ? group('To do now', todo) : !K ? '' : '<div class="card stu-calm"><p>You have nothing to do now.</p></div>') + group('Everything else', rest) + group('More', extra.map((k) => ({ k, go: k, name: NAME[k] })));
     } else {
-      $('cwAll').innerHTML = '<div class="stu-tiles">' + ['quiz', 'tasks', 'news', 'private'].concat(extra).map((k) => { const l = all.filter((r) => r.k === k), n = l.filter((r) => r.todo).length; return '<button type="button" class="card stu-tile" data-go="' + k + '">' + chip(k) + (n ? '<span class="stu-num">' + n + '</span>' : '') + '<b>' + NAME[k] + '</b><small class="muted">' + (k === 'bell' ? (P.state() === 'on' ? 'On' : 'Off') : extra.includes(k) ? 'Open' : n ? (k === 'news' || k === 'private' ? 'New' : 'To do') : l.length ? 'Up to date' : 'Nothing here yet.') + '</small></button>'; }).join('') + '</div>';
+      $('cwAll').innerHTML = '<div class="stu-tiles">' + ['quiz', 'tasks', 'news', 'private'].concat(extra).map((k) => { const l = all.filter((r) => r.k === k), n = l.filter((r) => r.todo).length; return '<button type="button" class="card stu-tile" data-go="' + k + '">' + chip(k) + (n ? '<span class="stu-num">' + n + '</span>' : '') + '<b>' + NAME[k] + '</b><small class="muted">' + (extra.includes(k) ? 'Open' : n ? (k === 'news' || k === 'private' ? 'New' : 'To do') : l.length ? 'Up to date' : 'Nothing here yet.') + '</small></button>'; }).join('') + '</div>';
     }
+    // notifications are set once, so they are only a small link under everything else
+    if (P.state() !== 'none') $('cwAll').insertAdjacentHTML('beforeend', '<p class="stu-foot"><button type="button" data-go="bell">Notifications</button></p>');
     if (!K) $('cwAll').insertAdjacentHTML('afterbegin', '<p class="muted" role="status">' + (failed ? 'The connection is busy or lost. Please try again.' : 'Loading…') + '</p>');
     document.querySelectorAll('[data-view]').forEach((b) => { b.classList.toggle('on', b.dataset.view === view); b.setAttribute('aria-pressed', b.dataset.view === view); });
     $('cwAll').querySelectorAll('[data-go]').forEach((b) => { b.onclick = () => go(b.dataset.go, b); });
@@ -61,7 +63,7 @@
   }
   function place() {
     document.querySelectorAll('[data-sec]').forEach((e) => { e.hidden = e.dataset.sec !== sec; });
-    $('cwMain').hidden = !!sec; $('cwBack').hidden = !sec; $('btnTheme').hidden = !!sec;
+    $('cwMain').hidden = !!sec; $('cwBack').hidden = !sec; $('btnTheme').hidden = $('btnLogout').hidden = !!sec; H.moved();
   }
   // ---------- notifications, and the live class that is open now ----------
   const P = window.LecternPush, WHAT = 'You get a notification about new messages, assignments, quizzes and results. Private messages are not shown in it.';
@@ -81,7 +83,7 @@
   }
   function liveCard() {
     const l = K && K.live; $('cwLive').innerHTML = !l ? '' : '<div class="card stu-in stu-live"><h2>Live class is open</h2>' + (l.course ? '<p class="own muted" dir="auto">' + esc(l.course) + '</p>' : '') + '<button type="button" class="btn" id="liveGo">Join now</button></div>';
-    if (l) $('liveGo').onclick = () => { put('lectern-last-class', l.code); location.href = 'live/index.html#/join?s=' + encodeURIComponent(l.code); };
+    if (l) $('liveGo').onclick = () => { location.href = 'live/index.html#/join?s=' + encodeURIComponent(l.code); };
   }
   function draw() {
     if (!K) return;
@@ -101,7 +103,8 @@
   }
   async function refresh() {
     const typed = $('inCode') && $('inCode').value, had = $('inCode') === document.activeElement;
-    K = await H.call('studentClass', H.token()); stamp = K.stamp; if (K.live) K.live.end = Date.now() + K.live.left; draw();
+    const tk = H.token(), k = await H.call('studentClass', tk); if (H.token() !== tk) return;   // signed out while it was loading
+    K = k; stamp = K.stamp; if (K.live) K.live.end = Date.now() + K.live.left; draw();
     if ($('inCode') && typed) $('inCode').value = typed; if ($('inCode') && had) $('inCode').focus();
     if (code && K.checkin && !K.checkin.done) { const c = code; code = ''; await checkin(c); }
   }
@@ -113,9 +116,9 @@
   // ---------- one message, on a page of its own ----------
   const talkHtml = (l) => l.map((x) => '<div class="tk ' + x.who + '"><small class="muted">' + (x.who === 'me' ? '<span>You</span>' : x.who === 'teacher' ? '<span>Teacher</span>' : '<span class="own" dir="auto">' + esc(x.name) + '</span>') + '<span class="own"> · ' + when(x.at) + '</span></small><p class="own" dir="auto">' + esc(x.text) + '</p></div>').join('');
   async function openNote(n, b) {
-    if (b) b.disabled = true;
+    const tk = H.token(); if (b) b.disabled = true;
     try {
-      const m = await H.call('studentOpenNotice', H.token(), n.id); if (b) b.disabled = false;
+      const m = await H.call('studentOpenNotice', tk, n.id); if (b) b.disabled = false; if (H.token() !== tk) return;
       const both = m.replies === 'both'; let kind = m.replies === 'class' ? 'class' : 'private', key = '', busy = false;
       const lists = () => { const p = m.talk.filter((x) => x.kind === 'private'), c = m.talk.filter((x) => x.kind === 'class');
         $('nTalk').innerHTML = (c.length ? '<h2>Class comments</h2>' + talkHtml(c) : '') + (p.length ? '<h2>' + (m.one ? 'Replies' : 'Only you and your teacher') + '</h2>' + talkHtml(p) : ''); };
@@ -135,12 +138,13 @@
         catch (x) { if (!H.sessionError(x) && $('nErr')) $('nErr').textContent = x; }
         busy = s.disabled = t.readOnly = false;
       };
-    } catch (e) { if (b) b.disabled = false; if (!H.sessionError(e)) { H.toast(String(e)); refresh().catch(() => {}); } }
+    } catch (e) { if (b) b.disabled = false; if (H.token() === tk && !H.sessionError(e)) { H.toast(String(e)); refresh().catch(() => {}); } }
   }
 
   // ---------- one assignment ----------
+  const draftKey = (t) => 'lx_w_' + H.sid() + '_' + t.id;   // each student has their own draft, also on a shared phone
   function openTask(t) {
-    task = t; const w = t.work, shut = t.returned || (t.due && Date.now() > t.due + 60000 && !t.late), draft = get('lx_w_' + t.id); files = w ? w.files.slice() : [];
+    task = t; const w = t.work, shut = t.returned || (t.due && Date.now() > t.due + 60000 && !t.late), draft = get(draftKey(t)); files = w ? w.files.slice() : [];
     $('v-task').innerHTML = '<div class="card"><div class="row"><button class="btn ghost sm" id="tBack">‹ Back</button></div><h1 class="own" dir="auto" style="margin-top:12px">' + esc(t.title) + '</h1><p class="own muted" dir="auto">' + esc(t.course) + '</p>' + (t.due ? '<p class="muted">Send before <bdi class="own">' + when(t.due) + '</bdi></p>' : '') + (t.details ? '<p class="own stu-msg" dir="auto">' + esc(t.details) + '</p>' : '') + link(t.link) + '</div>' +
       (t.returned ? '<div class="card"><h2>Your result</h2>' + (t.mark !== null ? '<div class="bigscore own">' + t.mark + (t.outOf ? ' <span>/ ' + t.outOf + '</span>' : '') + '</div>' : '') + (t.comment ? '<div class="fb own" dir="auto">' + esc(t.comment) + '</div>' : '') + '</div>' : '') +
       '<div class="card"><h2>Your work</h2>' + (w ? '<p class="muted">Sent <bdi class="own">' + when(w.at) + '</bdi></p>' : '') +
@@ -150,7 +154,7 @@
           '<div class="err" id="tErr" role="alert"></div><button class="btn block" id="tSend">' + (w ? 'Send again' : 'Send to the teacher') + '</button>' + (w ? '<p class="muted" style="margin-top:8px">Your new version replaces the old one.</p>' : '')) + '</div>';
     H.show('v-task'); $('tBack').onclick = () => { if (sending) return; H.show('v-home'); refresh().catch(() => {}); }; list(shut);
     if (shut) return;
-    $('tText').oninput = () => put('lx_w_' + t.id, $('tText').value);
+    $('tText').oninput = () => put(draftKey(t), $('tText').value);
     if (t.files) { $('tAdd').onclick = () => $('tFile').click(); $('tFile').onchange = (e) => add([...e.target.files]); }
     $('tSend').onclick = send;
   }
@@ -177,7 +181,7 @@
   }
   async function send() {
     const t = task, b = $('tSend'); b.disabled = true; sending = true; $('tErr').textContent = '';
-    try { await H.call('studentSendTask', H.token(), t.id, { text: $('tText').value, link: $('tLink').value, files }); put('lx_w_' + t.id, null); sending = false; H.toast('Your work was sent'); H.show('v-home'); await refresh(); } catch (e) { if (!H.sessionError(e)) $('tErr').textContent = e; }
+    try { await H.call('studentSendTask', H.token(), t.id, { text: $('tText').value, link: $('tLink').value, files }); put(draftKey(t), null); sending = false; H.toast('Your work was sent'); H.show('v-home'); await refresh(); } catch (e) { if (!H.sessionError(e)) $('tErr').textContent = e; }
     sending = false; b.disabled = false;
   }
 
@@ -185,7 +189,8 @@
   async function look() {
     clearTimeout(timer); timer = setTimeout(look, 40000);
     if (!H || !H.token() || document.hidden || $('v-home').classList.contains('hidden') || !$('overlay').classList.contains('hidden')) return;
-    try { const s = await H.call('studentPing', H.token()); if (s !== stamp || (K && ((K.checkin && K.checkin.until < Date.now()) || (K.live && K.live.end < Date.now())))) await refresh(); } catch (e) { H.sessionError(e); }
+    const tk = H.token();
+    try { const s = await H.call('studentPing', tk); if (H.token() === tk && (s !== stamp || (K && ((K.checkin && K.checkin.until < Date.now()) || (K.live && K.live.end < Date.now()))))) await refresh(); } catch (e) { if (H.token() === tk) H.sessionError(e); }
   }
   document.addEventListener('visibilitychange', () => { if (!document.hidden && K) look(); });
   function fromLink() { const m = /[#&]in=(\d{4})/.exec(location.hash); if (m) { code = m[1]; history.replaceState(null, '', location.pathname + location.search); } return !!m; }
@@ -193,7 +198,7 @@
   window.LecternStudentClass = {
     init(host) { H = host; if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('message', (e) => { if (e.data && e.data.lectern === 'new' && H.token() && !$('v-home').classList.contains('hidden') && $('overlay').classList.contains('hidden')) H.reload(); }); document.querySelectorAll('[data-view]').forEach((b) => { b.onclick = () => { view = b.dataset.view; put('lectern-stu-view', view); drawMain(); }; }); $('cwBack').onclick = () => { sec = ''; draw(); scrollTo(0, 0); }; },
     redraw() { drawMain(); place(); },
-    async home() { failed = false; P.keep(H.call, H.token(), H.sid()).then((now) => { if (now && K) { drawMain(); bell(); } }); try { await refresh(); } catch (e) { if (!H.sessionError(e) && !K) { failed = true; drawMain(); } } clearTimeout(timer); timer = setTimeout(look, 40000); },
-    clear() { K = null; busy = false; if ($('cwAsk')) $('cwAsk').remove(); sec = ''; place(); code = ''; clearTimeout(timer); ['cwLive', 'cwBell', 'cwIn', 'cwAll', 'cwNews', 'cwPriv', 'cwTasks', 'cwAtt', 'v-note'].forEach((i) => { $(i).innerHTML = ''; }); try { if (navigator.clearAppBadge) navigator.clearAppBadge().catch(() => {}); } catch (e) { /* no badges here */ } },
+    async home() { failed = false; P.keep(H.call, H.token(), H.sid()).then((now) => { if (now && K) { drawMain(); bell(); } }); const tk = H.token(); try { await refresh(); } catch (e) { if (H.token() !== tk) return; if (!H.sessionError(e) && !K) { failed = true; drawMain(); } } clearTimeout(timer); timer = setTimeout(look, 40000); },
+    clear() { K = null; task = null; files = []; busy = false; if ($('cwAsk')) $('cwAsk').remove(); sec = ''; place(); code = ''; clearTimeout(timer); ['cwLive', 'cwBell', 'cwIn', 'cwAll', 'cwNews', 'cwPriv', 'cwTasks', 'cwAtt', 'v-note', 'v-task'].forEach((i) => { $(i).innerHTML = ''; }); try { if (navigator.clearAppBadge) navigator.clearAppBadge().catch(() => {}); } catch (e) { /* no badges here */ } },
   };
 })();
