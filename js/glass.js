@@ -53,7 +53,7 @@
     document.querySelectorAll('[data-rail-fold]').forEach((b) => { b.title = railWord(); b.setAttribute('aria-label', railWord()); b.setAttribute('aria-expanded', String(!closed)); });
   };
   try { setRail(localStorage.getItem(RAIL_KEY) === 'closed'); } catch (e) { setRail(false); }
-  const foldBtn = () => `<button type="button" class="rail-fold" data-rail-fold title="${railWord()}" aria-label="${railWord()}" aria-expanded="${!railClosed()}"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg></button>`;
+  const foldBtn = () => `<button type="button" class="rail-fold" data-rail-fold title="${railWord()}" aria-label="${railWord()}" aria-expanded="${!railClosed()}"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg></button><button type="button" class="rail-x" data-rail-close aria-label="Close menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>`;
 
   const ICONS = {
     home: '<path d="M4 11 12 4l8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>',
@@ -74,7 +74,15 @@
   };
   const svg = (k) => '<svg viewBox="0 0 24 24" aria-hidden="true">' + ICONS[k] + '</svg>';
 
-  window.LecternTheme = { get: getTheme, set: setTheme, toggle: () => setTheme(getTheme() === 'light' ? 'dark' : 'light'), getSound, setSound, chime, svg, foldBtn };
+  window.LecternTheme = { get: getTheme, set: setTheme, toggle: () => setTheme(getTheme() === 'light' ? 'dark' : 'light'), getSound, setSound, chime, svg, foldBtn, tabs };
+
+  /** The bar at the bottom of a phone: the same five places on every teacher page. on = where we are, act = inside the Home page. */
+  function tabs(on, act, up) {
+    return [['home', 'Home', 'index.html'], ['att', 'Attendance', 'index.html#att'], ['live', 'Slides', 'live/index.html'], ['exams', 'Quizzes', 'exams.html'], ['work', 'Work', 'class.html']].map(([k, t, u]) => {
+      const c = k === on ? ' class="on" aria-current="page"' : '';
+      return act && (k === 'home' || k === 'att') ? '<button type="button" data-act="go" data-v="' + k + '"' + c + '>' + svg(k) + t + '</button>' : '<a href="' + (up || '') + u + '"' + c + '>' + svg(k) + t + '</a>';
+    }).join('');
+  }
 
   // Inject ambient glow layer + optional live/ rail + Ctrl+K palette
   document.addEventListener('DOMContentLoaded', () => {
@@ -100,12 +108,12 @@
         go('acts', 'Activities', base + 'activities.html', false) +
         go('exams', 'Quizzes and exams', base + 'exams.html', false) +
         go('work', 'Work and messages', base + 'class.html', false) +
-        '<hr>' +
+        '<hr><p class="rail-h">In class</p>' +
         go('att', 'Attendance', base + 'index.html#att', false) +
         go('pick', 'Random picker', base + 'index.html#pick', false) +
         go('groups', 'Groups', base + 'index.html#groups', false) +
         go('points', 'Participation', base + 'index.html#points', false) +
-        '<hr>' +
+        '<hr><p class="rail-h">Set up</p>' +
         go('list', 'Class list', base + 'index.html#list', false) +
         go('set', 'Settings', base + 'index.html#set', false) +
         `<div class="foot">
@@ -135,6 +143,14 @@
       }
     }
 
+    // Phones: the bottom bar on the pages that do not draw it themselves (not inside a lesson, not on student screens)
+    const here = isLive ? 'live' : /exams\.html/i.test(location.pathname) ? 'exams' : /class\.html/i.test(location.pathname) ? 'work' : /activities\.html/i.test(location.pathname) ? 'acts' : '';
+    if (here && !window.LecternPhone && !document.getElementById('tabs') && !/[?&]embed/.test(location.search) && window.parent === window) {
+      const bar = document.createElement('nav'); bar.id = 'tabs'; bar.className = 'tabs'; bar.setAttribute('aria-label', 'Main places');
+      bar.innerHTML = tabs(here, false, isLive ? '../' : ''); document.body.append(bar);
+      const show = () => { bar.hidden = isLive && !/^#?\/?(home)?$/.test(location.hash); }; show(); addEventListener('hashchange', show);
+    }
+
     // With only icons showing, the name appears when the mouse is on the icon
     document.addEventListener('mouseover', (e) => {
       const n = e.target.closest && e.target.closest('.rail .nav, .live-rail .nav, .rail-util-btn');
@@ -161,6 +177,7 @@
         if (next) chime(620, 110);
         return;
       }
+      if (e.target.closest('[data-rail-close]')) { document.querySelectorAll('.rail, .live-rail, .shade, .live-rail-shade').forEach((x) => x.classList.remove('open')); return; }
       if (e.target.closest('[data-cmd-open]')) { openCmd(); return; }
       if (e.target.closest('[data-rail-fold]')) { setRail(!railClosed()); try { localStorage.setItem(RAIL_KEY, railClosed() ? 'closed' : 'open'); } catch (x) {} return; }
       if (e.target.closest('.live-menu-btn')) {

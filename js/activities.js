@@ -72,14 +72,14 @@
     const c = course();
     $('#top').innerHTML = (EMBED ? '' : '<button class="btn icon menu" id="railBtn2" data-act="menu" aria-label="Open menu"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>') +
       (view === 'hub' ? '<h1>Activities</h1>' : '<button class="btn" data-act="hub">‹ All activities</button><h1>' + KIND[view].many + '</h1>') +
-      '<div class="where"><label class="small muted" for="aCourse">Class</label><select id="aCourse" data-chg="course">' + (c ? '' : '<option>No class</option>') + D.courses.map((x) => '<option value="' + esc(x.id) + '"' + (x.id === A.course ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('') + '</select>' +
+      '<div class="where"><label class="small muted big-only" for="aCourse">Class</label><select id="aCourse" data-chg="course">' + (c ? '' : '<option>No class</option>') + D.courses.map((x) => '<option value="' + esc(x.id) + '"' + (x.id === A.course ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('') + '</select>' +
       (c ? '<div class="seg" role="group" aria-label="Group">' + c.groups.concat('*').map((g) => '<button data-act="group" data-g="' + esc(g) + '" class="' + (g === A.group ? 'on' : '') + '" aria-pressed="' + (g === A.group) + '">' + (g === '*' ? 'All' : esc(g)) + '</button>').join('') + '</div>' : '') + '</div>' +
       (EMBED ? '<button class="btn" data-act="leave">Back to the lesson</button>' : '');
     $('#main').innerHTML = view === 'hub' ? hub() : list();
   }
   function left(k) { return items(k).filter((x) => !usedOn(usedId(k, x.id))).length; }
   function hub() {
-    return '<div class="stack"><section class="hero"><div><h2>Something quick for ' + esc(cls()) + '?</h2><p>Lectern picks one this class has not seen yet.</p></div><div class="row"><button class="btn" data-act="random" data-k="riddles">Random riddle</button><button class="btn" data-act="random" data-k="rebus">Random rebus</button></div></section><section class="tiles">' +
+    return '<div class="stack"><section class="hero"><div><h2>Something quick for ' + esc(cls()) + '?</h2><p>Lectern picks one this class has not seen yet.</p></div><div class="row"><button class="btn" data-act="random" data-k="riddles">Random riddle</button><button class="btn" data-act="random" data-k="rebus">Random rebus</button></div></section><section class="tiles rows">' +
       ORDER.map((k) => '<button class="tile" data-act="open" data-k="' + k + '">' + ic(k) + '<b>' + KIND[k].many + '</b><span class="small muted">' + KIND[k].sub + '</span><span class="tags">' + KIND[k].tag.map((t) => '<i>' + t + '</i>').join('') + '</span>' + (k === 'board' ? '' : '<span class="small left">' + left(k) + ' new for this class</span>') + '</button>').join('') + '</section></div>';
   }
   const NAMES = ['Countries', 'Languages'], topicOk = (x) => !ui.topic || (ui.topic === '*words' ? !NAMES.includes(x.topic) : x.topic === ui.topic);

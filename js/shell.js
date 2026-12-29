@@ -9,10 +9,10 @@
     acts: '<path d="M9 17h6M10 20h4M8.500 14a6 6 0 1 1 7 0c-.500.500-.500 1-.500 3H9c0-2 0-2.500-.500-3z"/>', exams: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13l2 2 4-4"/>', list: '<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>', set: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',
   };
   var go = function (k, t, h) { return '<a class="nav' + (k === ({ activities: 'acts', work: 'work' }[window.LecternPage] || 'exams') ? ' on" aria-current="page' : '') + '" href="' + h + '"><svg viewBox="0 0 24 24" aria-hidden="true">' + I[k] + '</svg>' + t + '</a>'; };
-  document.getElementById('rail').innerHTML = '<div class="logo"><img src="icons/lectern-l.svg" alt="">Lectern</div>' + go('home', 'Home', 'index.html') + go('live', 'Slides and live', 'live/index.html') + go('acts', 'Activities', 'activities.html') + go('exams', 'Quizzes and exams', 'exams.html') + go('work', 'Work and messages', 'class.html') + '<hr>' +
-    go('att', 'Attendance', 'index.html#att') + go('pick', 'Random picker', 'index.html#pick') + go('groups', 'Groups', 'index.html#groups') + go('points', 'Participation', 'index.html#points') + '<hr>' + go('list', 'Class list', 'index.html#list') + go('set', 'Settings', 'index.html#set');
+  document.getElementById('rail').innerHTML = '<div class="logo"><img src="icons/lectern-l.svg" alt="">Lectern</div>' + go('home', 'Home', 'index.html') + go('live', 'Slides and live', 'live/index.html') + go('acts', 'Activities', 'activities.html') + go('exams', 'Quizzes and exams', 'exams.html') + go('work', 'Work and messages', 'class.html') + '<hr><p class="rail-h">In class</p>' +
+    go('att', 'Attendance', 'index.html#att') + go('pick', 'Random picker', 'index.html#pick') + go('groups', 'Groups', 'index.html#groups') + go('points', 'Participation', 'index.html#points') + '<hr><p class="rail-h">Set up</p>' + go('list', 'Class list', 'index.html#list') + go('set', 'Settings', 'index.html#set');
   var r = document.getElementById('rail'), s = document.getElementById('shade'), t = function (on) { r.classList.toggle('open', on); s.classList.toggle('open', on); };
-  var rb = document.getElementById('railBtn'); if (rb) rb.onclick = function () { t(true); r.querySelector('a').focus(); };
+  var rb = document.getElementById('railBtn'); if (rb) rb.onclick = function () { t(true); r.tabIndex = -1; r.focus(); };
   s.onclick = function () { t(false); };
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') t(false); });
 })();

@@ -110,7 +110,7 @@
     const f = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.k : null, c = course();
     const link = (v) => '<button class="nav' + (view === v ? ' on' : '') + '" data-act="go" data-v="' + v + '"' + (view === v ? ' aria-current="page"' : '') + '>' + ic(v) + VIEWS[v] + '</button>';
     const page = (k, t, u) => '<a class="nav" href="' + u + '">' + ic(k) + t + '</a>';
-    $('#rail').innerHTML = '<div class="logo"><img src="icons/lectern-l.svg" alt="">Lectern' + (window.LecternTheme ? window.LecternTheme.foldBtn() : '') + '</div>' + link('home') + page('live', 'Slides and live', 'live/index.html') + page('acts', 'Activities', 'activities.html') + page('exams', 'Quizzes and exams', 'exams.html') + page('work', 'Work and messages', 'class.html') + '<hr>' + ['att', 'pick', 'groups', 'points'].map(link).join('') + '<hr>' + link('list') + link('set') +
+    $('#rail').innerHTML = '<div class="logo"><img src="icons/lectern-l.svg" alt="">Lectern' + (window.LecternTheme ? window.LecternTheme.foldBtn() : '') + '</div>' + link('home') + page('live', 'Slides and live', 'live/index.html') + page('acts', 'Activities', 'activities.html') + page('exams', 'Quizzes and exams', 'exams.html') + page('work', 'Work and messages', 'class.html') + '<hr><p class="rail-h">In class</p>' + ['att', 'pick', 'groups', 'points'].map(link).join('') + '<hr><p class="rail-h">Set up</p>' + link('list') + link('set') +
       '<div class="foot">' +
         (window.LecternTheme ? '<button type="button" class="rail-util-btn" data-timer-open>' + window.LecternTheme.svg('timer') + '<span>Timer</span></button><button type="button" class="rail-util-btn" data-theme-toggle>' + window.LecternTheme.svg('theme') + '<span data-theme-label>' + (window.LecternTheme.get() === 'light' ? 'Dark mode' : 'Light mode') + '</span></button>' +
         '<button type="button" class="rail-util-btn" data-cmd-open>' + window.LecternTheme.svg('search') + '<span>Quick jump (Ctrl+K)</span></button>' : '') +
@@ -118,8 +118,7 @@
     $('#top').innerHTML = '<button class="btn icon menu" data-act="menu" aria-label="Open menu">' + ic('menu') + '</button><h1>' + VIEWS[view] + '</h1>' + (c && view !== 'set' ?
       '<div class="where"><select data-chg="course" data-k="course" aria-label="Course">' + D.courses.map((x) => '<option value="' + esc(x.id) + '"' + (x.id === c.id ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('') + '</select>' +
       '<div class="seg" role="group" aria-label="Group">' + c.groups.concat('*').map((g) => '<button data-act="group" data-g="' + esc(g) + '" data-k="g-' + esc(g) + '" class="' + (g === group() ? 'on' : '') + '" aria-pressed="' + (g === group()) + '" dir="auto">' + (g === '*' ? 'All' : esc(g)) + '</button>').join('') + '</div></div>' : '');
-    const tab = (k, t) => '<button data-act="go" data-v="' + k + '" class="' + (view === k ? 'on' : '') + '"' + (view === k ? ' aria-current="page"' : '') + '>' + ic(k) + t + '</button>';
-    $('#tabs').innerHTML = tab('home', 'Home') + tab('att', 'Attendance') + tab('pick', 'Pick') + tab('groups', 'Groups') + '<a href="exams.html">' + ic('exams') + 'Quizzes</a>';
+    $('#tabs').innerHTML = window.LecternTheme ? window.LecternTheme.tabs(view, true) : '';
     document.title = VIEWS[view] + ' · Lectern';
     $('#main').innerHTML = !c && view !== 'set' ? empty('Add your first course to begin.', '<button class="btn pri" data-act="course-new">Add a course</button>') : SCREEN[view]();
     if (view === 'home' && window.LecternInstall) { document.querySelectorAll('#inst').forEach((x) => window.LecternInstall.mount(x)); }
@@ -133,26 +132,28 @@
       const tile = (v, t, s) => '<button class="tile" data-act="go" data-v="' + v + '">' + ic(v) + '<b>' + t + '</b><span class="small muted">' + s + '</span></button>';
       const left = here().filter((s) => !picked().ids.includes(s.id)).length, made = D.made[key()];
       return '<div class="stack">' +
-        (D.demo ? '<div class="note"><span><b>You are using invented students.</b> Try everything freely, then clear them.</span><button class="btn" data-act="demo-clear">Clear and start empty</button></div>' : '') +
+        (D.demo ? '<div class="note"><span><b>You are using invented students.</b> <span class="big-only">Try everything freely, then clear them.</span></span><button class="btn" data-act="demo-clear"><span>Clear<span class="big-only"> and start empty</span></span></button></div>' : '') +
         (old && all().length ? '<div class="note"><span><b>Back up your records.</b> ' + (D.backup ? 'Your last backup was more than a week ago.' : 'You have not made a backup yet.') + '</span><button class="btn" data-act="backup">Download backup</button></div>' : '') +
         (window.LecternCheckin && window.LecternCheckin.get() ? phoneRow() : '') +
-        '<section class="hero"><div><h2 dir="auto">' + esc(c.name) + '</h2><p>' + nice(day()) + ' · ' + plural(n, 'student') + '</p></div><button class="btn" data-act="go" data-v="att">' + (taken ? 'Continue attendance' : 'Take attendance') + '</button></section>' +
-        '<div id="inst" hidden></div><section class="tiles">' +
+        '<section class="hero"><div><h2 dir="auto">' + esc(c.name) + '</h2><p>' + nice(day()) + ' · ' + plural(n, 'student') + '</p><p>' + (taken ? (k.P + k.L) + ' here, ' + (k.A + k.E) + ' away' + (k.none ? ', ' + k.none + ' not marked' : '') : 'Attendance not taken yet') + '</p></div><button class="btn" data-act="go" data-v="att">' + (taken ? 'Continue attendance' : 'Take attendance') + '</button></section>' +
+        '<div id="inst" hidden></div>' +
+        '<section aria-labelledby="hIn"><h2 class="sec-h" id="hIn">In class</h2><div class="tiles quick">' +
+        tile('pick', 'Pick a student', left ? left + ' still to have a turn' : 'Everyone has had a turn') +
+        tile('groups', 'Make groups', made && made.date === day() ? plural(made.groups.length, 'group') + ' made today' : 'Away students are left out') +
+        tile('points', 'Points', inGroup().reduce((s, x) => s + ptsToday(x.id), 0) + ' given today') +
+        '<button class="tile" data-timer-open>' + ic('timer') + '<b>Timer</b><span class="small muted">On the projector and on phones</span></button></div></section>' +
+        '<section aria-labelledby="hTe"><h2 class="sec-h" id="hTe">Teach and prepare</h2><div class="tiles rows">' +
         '<a class="tile" href="live/index.html">' + ic('live') + '<b>Slides and live</b><span class="small muted">Present, phone remote, live quizzes</span></a>' +
         '<a class="tile" href="activities.html">' + ic('acts') + '<b>Activities</b><span class="small muted">Riddles, rebus puzzles and games</span></a>' +
         '<a class="tile" href="exams.html">' + ic('exams') + '<b>Quizzes and exams</b><span class="small muted">Write, open, mark and release</span></a>' +
-        tile('att', 'Attendance', taken ? (k.P + k.L) + ' here, ' + (k.A + k.E) + ' away' + (k.none ? ', ' + k.none + ' not marked' : '') : 'Not taken today') +
-        tile('pick', 'Pick a student', left ? left + ' still to have a turn' : 'Everyone has had a turn') +
-        tile('groups', 'Make groups', made && made.date === day() ? plural(made.groups.length, 'group') + ' made today' : 'Away students are left out') +
-        tile('points', 'Participation', inGroup().reduce((s, x) => s + ptsToday(x.id), 0) + ' points given today') +
-        '<button class="tile" data-timer-open>' + ic('timer') + '<b>Timer</b><span class="small muted">On the projector and on phones</span></button>' + '<a class="tile" href="class.html">' + ic('work') + '<b>Work and messages</b><span class="small muted">Assignments, announcements, private notes</span></a></section></div>';
+        '<a class="tile" href="class.html">' + ic('work') + '<b>Work and messages</b><span class="small muted">Assignments, announcements, private notes</span></a></div></section></div>';
     },
 
     att() {
       const list = inGroup(); if (!list.length) return noStudents();
       const m = marks(attDay), k = counts(attDay), isToday = attDay === day();
       const q = find.toLocaleLowerCase(), shown = list.filter((s) => !q || (s.name + ' ' + s.alt + ' ' + s.id).toLocaleLowerCase().includes(q));
-      return '<div class="card stack"><div class="row between"><div class="row"><button class="btn icon" data-act="day" data-n="-1" aria-label="Previous day">' + ic('left') + '</button>' +
+      return '<div class="card stack att"><div class="row between"><div class="row"><button class="btn icon" data-act="day" data-n="-1" aria-label="Previous day">' + ic('left') + '</button>' +
         '<input type="date" data-chg="day" data-k="day" aria-label="Date" value="' + attDay + '" max="' + day() + '"><button class="btn icon" data-act="day" data-n="1" aria-label="Next day"' + (isToday ? ' disabled' : '') + '>' + ic('right') + '</button>' +
         (isToday ? '<b>Today</b>' : '<button class="btn quiet" data-act="day-today">Go to today</button>') + '</div>' +
         '<div class="row"><button class="btn pri" data-act="att-rest"' + (k.none ? '' : ' disabled') + '>' + (k.none === list.length ? 'Mark all present' : 'Mark the rest present') + '</button><button class="btn" data-act="att-report">Record</button><button class="btn" data-act="att-file">Download</button></div></div>' + phoneRow() +
@@ -307,7 +308,7 @@
   document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && projecting) { projecting = false; draw(); } });
   const ACT = {
     go(d) { view = d.v; find = ''; attDay = day(); sel = null; projecting = false; ACT['menu-close'](); draw(); window.scrollTo(0, 0); },
-    menu() { $('#rail').classList.add('open'); $('#shade').classList.add('open'); $('#rail .nav').focus(); },
+    menu() { $('#rail').classList.add('open'); $('#shade').classList.add('open'); $('#rail').tabIndex = -1; $('#rail').focus(); },
     'menu-close'() { $('#rail').classList.remove('open'); $('#shade').classList.remove('open'); },
     group(d) { D.ui.group = d.g; sel = null; save(); draw(); },
     undo() { $('#toast').classList.remove('show'); if (undoFn) undoFn(); undoFn = null; },
