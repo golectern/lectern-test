@@ -3,18 +3,21 @@
   'use strict';
   const L = window.Logic, CLASS = 'lectern-class-v1', $ = (s, r) => (r || document).querySelector(s), $$ = (s, r) => [...(r || document).querySelectorAll(s)];
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's'), ask = (fn, ...a) => window.LecternSync.ask(fn, ...a).catch((e) => { throw /^Unknown request/.test(e.message) && /Exit|Word|Care|Comments|Plan|Inbox|Chat/.test(fn) ? new Error('This part needs the new online script. Paste the new “Class” and “Push” files into Apps Script first.') : e; });
+  const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's'), ask = (fn, ...a) => window.LecternSync.ask(fn, ...a).catch((e) => { throw /^Unknown request/.test(e.message) && /Exit|Word|Care|Comments|Plan|Inbox|Chat|Push/.test(fn) ? new Error('This part needs the new online script. Paste the new “Class” and “Push” files into Apps Script first.') : e; });
   const when = (t) => (t ? new Date(t).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
   const local = (t) => { if (!t) return ''; const d = new Date(t - new Date(t).getTimezoneOffset() * 60000); return d.toISOString().slice(0, 16); };
   const tight = (g) => L.clean(g).toUpperCase().replace(/\s+/g, ''), nl = (s) => esc(s).replace(/\n/g, '<br>');
   const WP = !!window.LecternWordsPage, B = window.LecternBank; if (!WP && location.hash === '#words') { location.replace('words.html#words'); return; }      // the word lists moved to Activities
-  const TABS = WP ? { bank: 'Word bank', words: 'My word lists', who: 'Students' } : { tasks: 'Assignments', news: 'Announcements', private: 'Private<span class="big-only"> messages</span>', exit: 'Exit tickets', care: 'Who needs help' };
+  const TABS = WP ? { bank: 'Word bank', words: 'My word lists', who: 'Students' } : { tasks: 'Assignments', news: 'Announcements', private: 'Messages', exit: 'Exit tickets', care: 'Who needs help' };
   const VAN = { '': 'Stays until you delete it', read: 'Disappears once it has been read', day: 'Disappears one day after it is read' };
   const REP = { '': 'No replies', private: 'Private replies, only you see them', class: 'Class comments, everyone sees them', both: 'The student chooses: private or class' };
   const seenKey = 'lectern-talk-seen', seen = () => { try { return JSON.parse(localStorage.getItem(seenKey)) || {}; } catch (e) { return {}; } }, fresh = (n) => (n.said || []).filter((x) => x > (seen()[n.id] || 0)).length;
   const chatId = (c, sid) => 'dm:' + c.toUpperCase() + ':' + sid.toUpperCase(), looked = (id, times) => { const s = seen(); s[id] = Math.max(s[id] || 0, 0, ...times); try { localStorage.setItem(seenKey, JSON.stringify(s)); } catch (e) { /* storage blocked */ } };
   let box = null, wrote = [];             // messages that students write: this course's conversations, and who wrote when in all courses
   const newHere = () => { const s = seen(); return wrote.filter((x) => x.course === cid.toUpperCase() && x.at > (s[chatId(x.course, x.sid)] || 0)).length; };
+  // the open conversation: its student, its messages (null while they load), and what is being typed in each one
+  let mview = 'chats', talkTo = '', said = null, chatErr = '', chatBusy = false; const drafts = {}, TP = window.LecternTeacherPush;
+  const badge = () => { try { const s = seen(), n = wrote.filter((x) => x.at > (s[chatId(x.course, x.sid)] || 0)).length; if (navigator.setAppBadge) (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => {}); } catch (e) { /* no badges here */ } };
   let CHIPS = ['Correct, and clearly explained.', 'Right idea. Add an example to support it.', 'Give a reason: say why.', 'Check your verb tense.', 'Answer the question more directly.'];
 
   const EXIT_Q = ['What did you learn today?', 'What is still unclear?'], exitKey = 'lectern-exit-q', lastQ = () => { try { const q = JSON.parse(localStorage.getItem(exitKey)); return Array.isArray(q) && q[0] ? q : EXIT_Q; } catch (e) { return EXIT_Q; } };
@@ -25,10 +28,17 @@
   const FN = { tasks: 'teacherTasks', exit: 'teacherExits', words: 'teacherWordSets', who: 'teacherDailyWords', care: 'teacherCare' };
   const NEED = { absent: 3, missing: 2, mark: 50 }, needKey = 'lectern-need', need = () => { try { return Object.assign({}, NEED, JSON.parse(localStorage.getItem(needKey))); } catch (e) { return NEED; } };
   let X = null, xview = 'q', names = true, xkey = '', xtimer = 0, start = location.hash === '#exit-new'; if (start) history.replaceState(null, '', '#exit');
+  /** From a notification: #chat=COURSE/STUDENT, #sent=COURSE or #news=COURSE. */
+  const LINK = /^#?(chat|sent|news)=([^/]*)(?:\/(.+))?$/, part = (x) => { try { return decodeURIComponent(x || ''); } catch (e) { return ''; } }, from = LINK.exec(location.hash); if (from) history.replaceState(null, '', from[1] === 'news' ? '#news' : '#private');
   let D, tab = TABS[location.hash.slice(1)] ? location.hash.slice(1) : WP ? 'bank' : 'tasks', cid = '', list = null, W = null, at = -1, err = '', filter = 'all';
   const load = () => { try { const r = localStorage.getItem(CLASS); D = r ? L.checkData(JSON.parse(r)) : window.sampleData(); } catch (e) { D = window.sampleData(); } };
   load(); addEventListener('storage', (e) => { if (e.key === CLASS) load(); });
   { let k = ''; try { k = localStorage.getItem('lectern-course'); } catch (e) { /* storage blocked */ } cid = D.courses.some((c) => c.id === k) ? k : D.ui.course && D.courses.some((c) => c.id === D.ui.course) ? D.ui.course : D.courses[0] ? D.courses[0].id : ''; }
+  function follow(m) {
+    const c = D.courses.find((x) => x.id.toUpperCase() === part(m[2]).toUpperCase()); if (c) { cid = c.id; try { localStorage.setItem('lectern-course', cid); } catch (e) { /* storage blocked */ } }
+    tab = m[1] === 'news' ? 'news' : 'private'; mview = m[1] === 'sent' ? 'sent' : 'chats'; talkTo = m[1] === 'chat' && c ? part(m[3]) : ''; said = null; chatErr = '';
+  }
+  if (from) follow(from);
   const course = () => D.courses.find((c) => c.id === cid), students = () => D.students[cid] || [], gname = (g) => (g === 'ALL' ? 'All groups' : 'Group ' + ((course() && course().groups.find((x) => tight(x) === g)) || g));
   const alt = (sid) => { const s = students().find((x) => x.id.toUpperCase() === sid.toUpperCase()); return s ? s.alt : ''; };
 
@@ -58,9 +68,10 @@
     if (X) { $('#main').innerHTML = exitPage(); return; }
     if (V) { $('#main').innerHTML = wordPage(); return; }
     $('#main').innerHTML = '<div class="stack"><div class="row between"><div class="seg" role="group" aria-label="Show">' + Object.keys(TABS).map((k) => '<button data-act="tab" data-k="' + k + '" class="' + (k === tab ? 'on' : '') + '" aria-pressed="' + (k === tab) + '">' + TABS[k] + (k === 'private' && newHere() ? '<span class="n" aria-label="' + newHere() + ' new">' + newHere() + '</span>' : '') + '</button>').join('') + '</div>' +
-      (/^(care|bank|who)$/.test(tab) ? '' : '<button class="btn pri" data-act="new">' + { tasks: 'New assignment', news: 'New announcement', private: 'New message', exit: 'New exit ticket', words: 'New word list' }[tab] + '</button>') + '</div>' +
+      (/^(care|bank|who)$/.test(tab) ? '' : '<button class="btn pri" data-act="new">' + { tasks: 'New assignment', news: 'New announcement', private: box && mview === 'chats' ? 'New chat' : 'New message', exit: 'New exit ticket', words: 'New word list' }[tab] + '</button>') + '</div>' +
       (window.LecternApi.online ? '' : '<p class="note"><span><b>Practice mode.</b> Students can see these on their own phones after Lectern is online.</span></p>') +
       (err ? empty(esc(err), '<button class="btn" data-act="again">Try again</button>') : !list ? '<div class="card empty"><p>Loading…</p></div>' : PAGE[tab]()) + '</div>';
+    if (tab === 'private' && box && mview === 'chats') { if (talkTo) logDown(); boxSize(); } document.body.classList.toggle('chatting', tab === 'private' && !!talkTo && !!box); badge();
     { const on = $('main .seg .on'); if (on && on.offsetLeft + on.offsetWidth > on.parentNode.clientWidth) on.parentNode.scrollLeft = on.offsetLeft - 20; }
   }
   // ---------- the academic word bank ----------
@@ -92,19 +103,57 @@
       '<div class="meter" role="img" aria-label="' + t.sent + ' of ' + t.total + ' sent"><i style="width:' + (t.total ? t.sent / t.total * 100 : 0) + '%"></i></div><p class="small"><b>' + t.sent + '</b> of ' + t.total + ' sent</p>' +
       '<div class="row"><button class="btn pri" data-act="work" data-id="' + t.id + '">Open work</button><button class="btn" data-act="edit" data-id="' + t.id + '">Edit</button><button class="btn quiet bad" data-act="del-task" data-id="' + t.id + '">Delete</button></div></article>').join('') + '</div>'),
     news: () => notes(list.filter((n) => !n.one), 'No announcements yet. They appear at the top of students\u2019 pages.'),
-    private: () => (box ? inboxCard() + '<h2 class="sec-h">Messages you sent</h2>' : '') + notes(list.filter((n) => n.one), 'No private messages yet. Only the student you choose can see each one.'),
+    private: () => (box ? inboxPage() : '') + (box && mview === 'chats' ? '' : notes(list.filter((n) => n.one), 'No messages yet. Write to one or more students here. You can also plan a message, or let it disappear after it is read.')),
     words: () => (!list.length ? empty('No word lists yet. Paste the words of the week with their meanings. Students practise them for a few minutes a day, and difficult words come back sooner.') : '<div class="cards">' + list.map((x) => '<article class="card wk"><header><h2 dir="auto">' + esc(x.title) + '</h2>' + (x.open ? '' : pill('', 'Hidden')) + '</header><p class="muted small">' + esc(gname(x.group)) + ' · ' + plural(x.words.length, 'word') + ' · ' + when(x.at) + '</p><p class="body" dir="auto">' + esc(x.words.slice(0, 8).map((w) => w.w).join(', ')) + (x.words.length > 8 ? '…' : '') + '</p>' + meter(x.sent, x.total, 'practised') +
       '<div class="row"><button class="btn pri" data-act="words" data-id="' + esc(x.id) + '">See progress</button><button class="btn" data-act="edit-words" data-id="' + esc(x.id) + '">Edit</button><button class="btn quiet bad" data-act="del-words" data-id="' + esc(x.id) + '">Delete</button></div></article>').join('') + '</div>'),
     care: () => carePage(),
     exit: () => (!list.length ? empty('No exit tickets yet. At the end of a class, students answer one or two short questions on their phones.') : '<div class="cards">' + list.map((x) => '<article class="card wk"><header><h2>' + when(x.at) + '</h2>' + (x.open ? pill('P', 'Open') : '') + '</header><p class="muted small">' + esc(gname(x.group)) + (x.open ? ' · Closes ' + when(x.until) : '') + '</p><p class="body" dir="auto">' + esc(x.q1) + (x.q2 ? '<br>' + esc(x.q2) : '') + '</p>' + meter(x.sent, x.total) +
       '<div class="row"><button class="btn pri" data-act="exit" data-id="' + esc(x.id) + '">Open answers</button><button class="btn quiet bad" data-act="del-exit" data-id="' + esc(x.id) + '">Delete</button></div></article>').join('') + '</div>'),
   };
-  /** Students write to the teacher: the switch for this course, and one line for each conversation. */
-  function inboxCard() {
-    const l = box.chats, n = (c) => c.said.filter((x) => x > (seen()[chatId(cid, c.sid)] || 0)).length;
-    return '<section class="card stack inbox"><label class="sw"><input type="checkbox" data-chg="inbox"' + (box.on ? ' checked' : '') + '><span><b>Students can write to me</b><small>' + (box.on ? 'Students of this course can send you private messages. Only you see them.' : 'Off for this course. Students cannot start a message' + (l.length ? ', but you can still read and answer the ones below.' : '.')) + '</small></span></label>' +
-      (l.length ? '<ul class="chats">' + l.map((c) => '<li><button data-act="chat" data-sid="' + esc(c.sid) + '"><span><b dir="auto">' + esc(c.name) + '</b><small class="muted last" dir="auto">' + (c.by === 'teacher' ? 'You: ' : '') + esc(c.text) + '</small><small class="muted">' + when(c.at) + (c.left ? ' · No longer in this course' : c.group ? ' · Group ' + esc(c.group) : '') + '</small></span>' + (n(c) ? pill('L', n(c) + ' new') : '') + '</button></li>').join('') + '</ul>' : box.on ? '<p class="muted">No messages from students yet.</p>' : '') + '</section>';
+  // ---------- Messages: the conversations on one side, the open one on the other, as in a messaging app ----------
+  const I = { back: '<path d="M15 5l-7 7 7 7"/>', send: '<path d="M12 19V5M6 11l6-6 6 6"/>', bin: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>', chat: '<path d="M4 6h16v11H9l-5 4z"/>' }, svg = (k) => '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">' + I[k] + '</svg>';
+  const eq = (a, b) => String(a).toUpperCase() === String(b).toUpperCase(), midnight = (t) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d; }, ago = (t) => Math.round((midnight(Date.now()) - midnight(t)) / 864e5);
+  const hour = (t) => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }), dayName = (t) => (ago(t) === 0 ? 'Today' : ago(t) === 1 ? 'Yesterday' : new Date(t).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })), lately = (t) => (ago(t) === 0 ? hour(t) : ago(t) === 1 ? 'Yesterday' : new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }));
+  const face = (name) => '<span class="face" aria-hidden="true">' + esc(L.clean(name).split(' ').filter(Boolean).slice(0, 2).map((w) => [...w][0]).join('').toUpperCase() || '?') + '</span>';
+  const unseen = (c) => c.said.filter((x) => x > (seen()[chatId(cid, c.sid)] || 0)).length;
+  const person = (sid) => { const c = box && box.chats.find((x) => eq(x.sid, sid)), s = students().find((x) => eq(x.id, sid)); return c ? { sid: c.sid, name: c.name, group: c.group, left: c.left } : { sid, name: s ? s.name : sid, group: s ? s.group : '', left: false }; };
+  const chatList = () => (box.chats.length ? '<ul class="chats">' + box.chats.map((c) => { const n = unseen(c); return '<li><button data-act="chat" data-sid="' + esc(c.sid) + '"' + (eq(c.sid, talkTo) ? ' class="on" aria-current="true"' : '') + '>' + face(c.name) + '<span class="tx"><b dir="auto">' + esc(c.name) + '</b><small class="muted last" dir="auto">' + (c.by === 'teacher' ? 'You: ' : '') + esc(c.text) + '</small></span><span class="mside"><small class="muted">' + lately(c.at) + '</small>' + (n ? '<span class="num" aria-label="' + n + ' new">' + n + '</span>' : '') + '</span></button></li>'; }).join('') + '</ul>' : '<p class="muted mx-none">No messages yet.</p>');
+  function chatLog() {
+    if (!said) return '<p class="muted mx-none">Loading…</p>'; let d = '', who = '';
+    return said.map((m) => { const k = dayName(m.at), head = k === d ? '' : '<div class="msg-day">' + k + '</div>', more = !head && who === m.by; d = k; who = m.by;
+      return head + '<div class="tk ' + m.by + (more ? ' more' : '') + (m.wait ? ' wait' : '') + '"><span class="vh">' + (m.by === 'teacher' ? 'You' : 'Student') + '</span><p dir="auto">' + esc(m.text) + '</p><small>' + hour(m.at) + '</small>' + (m.wait ? '' : '<button class="tk-x" data-act="del-line" data-id="' + esc(m.cid) + '" aria-label="Delete this message" title="Delete this message">' + svg('bin') + '</button>') + '</div>'; }).join('');
   }
+  function chatPane() {
+    if (!talkTo) return '<div class="mx-idle">' + svg('chat') + '<p class="muted">Choose a chat</p></div>';
+    const p = person(talkTo);
+    return '<header><button class="msg-back" data-act="chat-close" aria-label="Back to all chats">' + svg('back') + '</button>' + face(p.name) + '<div><h2 dir="auto">' + esc(p.name) + '</h2>' + (p.left || p.group ? '<small class="muted">' + (p.left ? 'No longer in this course' : 'Group ' + esc(p.group)) + '</small>' : '') + '</div><button class="msg-back" data-act="del-chat" data-id="' + esc(p.sid) + '" aria-label="Delete conversation" title="Delete conversation">' + svg('bin') + '</button></header>' +
+      '<div class="mx-log" id="mxLog" aria-live="polite" tabindex="-1">' + chatLog() + '</div>' + (p.left ? '' : '<form data-form="chat"><p class="err" id="mxErr" role="alert">' + esc(chatErr) + '</p><div class="nt-send"><textarea name="text" data-inp="chat" dir="auto" rows="1" maxlength="1500" placeholder="Write a message" aria-label="Write a message">' + esc(drafts[chatId(cid, talkTo)] || '') + '</textarea><button class="btn pri msg-go" aria-label="Send">' + svg('send') + '</button></div></form>');
+  }
+  function inboxPage() {
+    const news = list.filter((n) => n.one).reduce((a, n) => a + fresh(n), 0), st = TP && window.LecternApi.online ? TP.state() : 'none', iphone = /iPhone|iPad/.test(navigator.userAgent);
+    return '<div class="mx-set"><div class="seg" role="group" aria-label="Kind of messages">' + [['chats', 'Chats', newHere()], ['sent', 'Sent messages', news]].map(([k, t, n]) => '<button data-act="mview" data-k="' + k + '" class="' + (mview === k ? 'on' : '') + '" aria-pressed="' + (mview === k) + '">' + t + (n ? '<span class="n" aria-label="' + n + ' new">' + n + '</span>' : '') + '</button>').join('') + '</div><div class="inbox"><label class="sw"><input type="checkbox" data-chg="inbox"' + (box.on ? ' checked' : '') + '><span>Students can write to me</span></label>' +
+      (window.LecternApi.online ? '<label class="sw"><input type="checkbox" data-chg="tell"' + (st === 'on' ? ' checked' : '') + (/none|blocked/.test(st) ? ' disabled' : '') + '><span>Notify me on this device' + (st === 'blocked' ? '<small>Blocked. Allow notifications for this page in the browser first.</small>' : st === 'none' ? '<small>' + (iphone ? 'Add Lectern to your Home Screen first, then open it from there.' : 'This browser cannot show notifications.') + '</small>' : '') + '</span></label>' : '') + '</div></div>' +
+      (mview === 'chats' ? '<section class="mx' + (talkTo ? ' open' : '') + '" aria-label="Chats"><div class="mx-list" id="mxList">' + chatList() + '</div><div class="mx-pane">' + chatPane() + '</div></section>' : '');
+  }
+  const logDown = () => { const l = $('#mxLog'); if (l) l.scrollTop = l.scrollHeight; };
+  const boxSize = () => { const t = $('.mx textarea'); if (!t) return; t.style.height = 'auto'; t.style.height = Math.min(140, t.scrollHeight + 2) + 'px'; $('.mx .msg-go').disabled = chatBusy || !t.value.trim(); };
+  /** Only the messages and the list are drawn again, never the box where you write. */
+  function chatDraw(down) {
+    const l = $('#mxLog'); if (!l || tab !== 'private') return; const low = down || l.scrollHeight - l.scrollTop - l.clientHeight < 80; l.innerHTML = chatLog(); if (low) logDown();
+    const a = document.activeElement, sid = $('#mxList').contains(a) && a.dataset.sid; $('#mxList').innerHTML = chatList(); if (sid) { const b = $$('#mxList [data-sid]').find((x) => x.dataset.sid === sid); if (b) b.focus({ preventScroll: true }); }
+    const n = newHere(); $$('.seg [data-k=private], .seg [data-k=chats]').forEach((b) => { const o = $('.n', b); if (o) o.remove(); if (n) b.insertAdjacentHTML('beforeend', '<span class="n" aria-label="' + n + ' new">' + n + '</span>'); }); badge(); boxSize();
+  }
+  /** The messages of the open conversation. What is on the screen counts as seen. */
+  function chatGot(l) {
+    const waits = (said || []).filter((m) => m.wait); said = l.concat(waits); const c = cid, mine = l.filter((m) => m.by === 'student').map((m) => m.at), z = l[l.length - 1]; looked(chatId(c, talkTo), mine);
+    let x = box.chats.find((y) => eq(y.sid, talkTo)); if (z) { if (!x) { x = Object.assign({ said: [] }, person(talkTo)); box.chats.push(x); } Object.assign(x, { count: l.length, at: z.at, by: z.by, text: z.text.slice(0, 200), said: mine }); box.chats.sort((a, b) => b.at - a.at); } else box.chats = box.chats.filter((y) => y !== x);
+  }
+  let chatAsk = 0;
+  async function chatLoad(down) {
+    const c = cid, s = talkTo, n = ++chatAsk, l = await ask('teacherChat', c, s); if (n !== chatAsk || c !== cid || s !== talkTo || !box) return;
+    const same = !down && said && said.length === l.length && l.every((m, i) => m.cid === said[i].cid); chatGot(l); if (!same) chatDraw(down);
+  }
+  const narrow = () => matchMedia('(max-width: 820px)').matches;
   const notes = (l, none) => (!l.length ? empty(none) : '<div class="cards">' + l.map((n) => {
     const over = n.until && n.until < Date.now(), gone = n.one && n.readAt && (n.vanish === 'read' || (n.vanish === 'day' && Date.now() > n.readAt + 864e5));
     return '<article class="card wk"><header>' + (n.one ? '<h2 dir="auto">' + esc(n.name) + '</h2>' : '<h2 dir="auto">' + esc(n.title || 'Announcement') + '</h2>') + (n.show ? pill('E', 'Planned') : n.one ? (gone ? pill('E', 'Read and gone') : n.read ? pill('P', 'Read') : pill('L', 'Not opened')) : over ? pill('', 'Ended') : '') + (fresh(n) ? pill('L', fresh(n) + ' new') : '') + '</header>' +
@@ -241,6 +290,10 @@
       (one ? sw('replies', v.replies, 'The student can reply', 'Only you see the reply, and you can answer it.') : '<label class="f">Student comments' + sel('replies', Object.entries(REP), v.replies || '') + '</label>') +
       '<label class="f">After it is read' + sel('vanish', Object.entries(VAN), v.vanish) + '</label><label class="f">Remove it on (optional)<input type="datetime-local" name="until" value="' + local(v.until) + '"></label>' + (n && !n.show ? '' : showSel(n ? 'plan' : 'now', n && n.show)) + (one ? '<p class="small muted">You keep a copy here. A student can still take a photo of the screen before it disappears.</p>' : '') + foot(n ? 'Save' : 'Send') + '</form>');
   }
+  /** A new chat: choose one student. */
+  function pickDlg() {
+    dialog('<div class="stack"><h2>New chat</h2><input type="search" data-inp="who" placeholder="Find a student" aria-label="Find a student"><div class="picklist chats">' + students().map((s) => '<button data-act="chat" data-sid="' + esc(s.id) + '" data-n="' + esc((s.name + ' ' + s.alt + ' ' + s.id).toLowerCase()) + '">' + face(s.name) + '<span class="tx"><b dir="auto">' + esc(s.name) + '</b></span><small class="muted">' + esc(s.group) + '</small></button>').join('') + '</div><div class="row"><button class="btn" data-act="close">Cancel</button></div></div>');
+  }
   const FORM = {
     async task(f, d) { const crit = $$('#crits [name=cn]').some((e) => e.value.trim()), due = f.due.value ? new Date(f.due.value).getTime() : '', vis = f.vis.value, show = await showTime(f, due, '“Send before” must be after the day students see it.'); await ask('teacherSaveTask', { id: d.id, course: cid, title: f.title.value, details: f.details.value, link: f.link.value, group: f.group.value, outOf: f.outOf.value, rubric: $$('#crits .critrow').map((e) => ({ n: $('[name=cn]', e).value.trim(), p: Number($('[name=cp]', e).value) })).filter((c) => c.n), due, show, files: f.files.checked, late: f.late.checked, open: vis !== 'off' }); closeDlg(); toast(vis === 'plan' ? 'Planned for ' + when(show) : d.id ? 'Saved' : vis === 'now' ? 'Assignment sent to students' : 'Assignment saved. Students cannot see it yet.'); await refresh(); if (crit && list && !list.some((t) => (t.rubric || []).length)) toast('Saved, but without the criteria. They need the new online script.'); },
     async note(f, d) {
@@ -262,7 +315,16 @@
       await ask('teacherSaveWords', { id: d.id, key: wkey, course: cid, title: f.title.value, group: f.group.value, words: x.words, open: f.open.checked }); closeDlg(); toast(d.id ? 'Saved' : 'Word list created'); if (tab !== 'words') { tab = 'words'; history.replaceState(null, '', '#words'); list = null; } refresh();
     },
     async reply(f, d) { await ask('teacherReplyNotice', d.id, { sid: d.sid, text: f.text.value }); toast('Sent'); await ACT.talk({ id: d.id }); },
-    async chat(f, d) { await ask('teacherSendChat', cid, d.sid, { text: f.text.value, key: chatKey }); toast('Sent'); await ACT.chat({ sid: d.sid }); },
+    async chat(f) {
+      const text = f.text.value.trim(), c = cid, to = talkTo, id = chatId(c, to); if (!text || chatBusy) return;
+      if (!chatKey) chatKey = Math.random().toString(36).slice(2) + Date.now().toString(36); const key = chatKey;
+      chatBusy = true; chatErr = ''; delete drafts[id]; f.text.value = ''; $('#mxErr').textContent = ''; said = (said || []).concat({ wait: true, by: 'teacher', at: Date.now(), text }); chatDraw(true); f.text.focus();
+      try { await ask('teacherSendChat', c, to, { text, key }); chatKey = ''; chatBusy = false; if (c === cid && to === talkTo) { said = (said || []).map((m) => (m.wait ? Object.assign(m, { wait: false, cid: '' }) : m)); await chatLoad(true).catch(() => {}); } boxSize(); }
+      catch (e) {
+        chatBusy = false; const more = drafts[id]; drafts[id] = more ? text + '\n' + more : text; if (more) chatKey = '';
+        if (c !== cid || to !== talkTo) throw e; said = said.filter((m) => !m.wait); chatDraw(); const t = $('.mx textarea'); if (t) { t.value = drafts[id]; $('#mxErr').textContent = e.message; boxSize(); } else toast(e.message);
+      }
+    },
     async mark(f, d, how) {
       const r = W.rows[at], back = how === 'back' ? !r.returned : undefined, x = { sid: r.sid, mark: f.mark.value, comment: f.comment.value }; if ((W.task.rubric || []).length) { x.parts = $$('#dlg [name=part]').map((p) => p.value); if (x.parts.every((p) => p === '')) x.mark = ''; }
       await ask('teacherSaveTaskMarks', W.task.id, [x], back); r.mark = x.mark === '' ? null : Number(x.mark); r.comment = x.comment.trim(); if (x.parts) r.parts = x.parts.every((p) => p !== '') ? x.parts.map(Number) : null; if (back !== undefined) r.returned = back;
@@ -274,7 +336,7 @@
   const theFile = (r, fid) => ask('teacherTaskFile', W.task.id, r.sid, fid);
   const ACT = {
     menu() { $('#rail').classList.add('open'); $('#shade').classList.add('open'); }, close: closeDlg, again: refresh,
-    tab(d) { tab = d.k; start = false; history.replaceState(null, '', '#' + tab); list = had[cid + tab] || null; refresh(); }, new() { if (tab === 'tasks') taskDlg(); else if (tab === 'exit') exitDlg(); else if (tab === 'words') wordDlg(); else if (tab === 'private' && !students().length) toast('There are no students in this course yet.'); else noteDlg(); },
+    tab(d) { tab = d.k; start = false; talkTo = ''; said = null; history.replaceState(null, '', '#' + tab); list = had[cid + tab] || null; refresh(); }, new() { if (tab === 'tasks') taskDlg(); else if (tab === 'exit') exitDlg(); else if (tab === 'words') wordDlg(); else if (tab === 'private' && !students().length) toast('There are no students in this course yet.'); else if (tab === 'private' && box && mview === 'chats') pickDlg(); else noteDlg(); },
     edit(d) { taskDlg(list.find((t) => t.id === d.id)); }, 'edit-note'(d) { noteDlg(list.find((n) => n.id === d.id)); },
     'del-task'(d) { confirm('Delete this assignment?', 'This also deletes the work and files that students sent, and their marks. It cannot be undone.', 'Delete assignment', 'del-task-go', d.id); },
     async 'del-task-go'(d) { await ask('teacherDeleteTask', d.id); closeDlg(); toast('Assignment deleted'); refresh(); },
@@ -291,15 +353,16 @@
       n.talk = l.length; n.said = times; draw();
     },
     async chat(d) {
-      const c = cid, l = await ask('teacherChat', c, d.sid), x = box && box.chats.find((y) => y.sid.toUpperCase() === d.sid.toUpperCase()); if (c !== cid) return; chatKey = Math.random().toString(36).slice(2) + Date.now().toString(36);
-      const line = (m) => '<div class="tk ' + m.by + '"><div><small class="muted">' + (m.by === 'teacher' ? 'You' : 'Student') + ' · ' + when(m.at) + '</small><button class="btn sm quiet" data-act="del-line" data-sid="' + esc(d.sid) + '" data-cid="' + esc(m.cid) + '" aria-label="Delete this message">Delete</button></div><p dir="auto">' + esc(m.text) + '</p></div>';
-      dialog('<div class="stack talk"><h2 dir="auto">' + esc(x ? x.name : d.sid) + '</h2>' + (l.map(line).join('') || '<p class="muted">No messages.</p>') + (x && x.left ? '<p class="muted">This student is no longer in this course.</p>' : '<form data-form="chat" data-sid="' + esc(d.sid) + '"><textarea name="text" dir="auto" rows="2" required maxlength="1500" placeholder="Answer this student" aria-label="Answer this student"></textarea><button class="btn pri">Send</button></form>') + '<p class="err" role="alert"></p><div class="row between"><button class="btn quiet bad" data-act="del-chat" data-id="' + esc(d.sid) + '">Delete conversation</button><button class="btn" data-act="close">Close</button></div></div>');
-      const f = $('#dlg form'); if (f) f.scrollIntoView({ block: 'nearest' });
-      looked(chatId(c, d.sid), l.filter((m) => m.by === 'student').map((m) => m.at)); if (x) { const z = l[l.length - 1]; if (z) Object.assign(x, { count: l.length, at: z.at, by: z.by, text: z.text, said: l.filter((m) => m.by === 'student').map((m) => m.at) }); else box.chats = box.chats.filter((y) => y !== x); } draw();
+      if ($('#dlg').open) closeDlg(); if (narrow() && !(history.state && history.state.chat)) history.pushState({ chat: 1 }, '');
+      talkTo = d.sid; said = null; chatErr = ''; chatKey = ''; draw(); const t = $('.mx textarea'); if (t && !narrow()) t.focus({ preventScroll: true });
+      try { await chatLoad(true); } catch (e) { if (eq(talkTo, d.sid)) { talkTo = ''; draw(); } throw e; }
     },
-    async 'del-line'(d) { await ask('teacherDeleteTalk', d.cid); await ACT.chat({ sid: d.sid }); toast('Deleted'); },
+    'chat-close'() { if (history.state && history.state.chat) history.back(); else { talkTo = ''; said = null; draw(); } },
+    mview(d) { mview = d.k; talkTo = ''; said = null; draw(); },
+    'del-line'(d) { if (!d.id) return; confirm('Delete this message?', 'It disappears for you and for the student. It cannot be undone.', 'Delete', 'del-line-go', d.id); },
+    async 'del-line-go'(d) { await ask('teacherDeleteTalk', d.id); closeDlg(); await chatLoad(true); toast('Deleted'); },
     'del-chat'(d) { confirm('Delete this conversation?', 'It disappears for you and for the student. It cannot be undone.', 'Delete conversation', 'del-chat-go', d.id); },
-    async 'del-chat-go'(d) { await ask('teacherDeleteChat', cid, d.id); closeDlg(); toast('Deleted'); refresh(); },
+    async 'del-chat-go'(d) { await ask('teacherDeleteChat', cid, d.id); closeDlg(); toast('Deleted'); delete drafts[chatId(cid, d.id)]; if (history.state && history.state.chat) history.back(); talkTo = ''; said = null; refresh(); },
     async 'del-talk'(d) { await ask('teacherDeleteTalk', d.cid); await ACT.talk({ id: d.id }); toast('Deleted'); },
     async work(d) { filter = 'all'; [W] = await Promise.all([ask('teacherTaskWork', d.id), loadChips()]); draw(); scrollTo(0, 0); }, back() { W = null; list = null; refresh(); }, filter(d) { filter = d.k; draw(); }, mark(d) { markDlg(+d.i); },
     show(d) { const w = B.get(+d.i); showing = w.i; around = B.set(w.t).words; plain = false; bigWord(); }, mean() { plain = true; bigWord(); }, step(d) { const k = around.findIndex((w) => w.i === showing); showing = around[(k + +d.n + around.length) % around.length].i; plain = false; bigWord(); },
@@ -332,7 +395,7 @@
       if (tab === 'bank') { list = B.sets; draw(); return; }                  // works without signing in
       if (!synced) { await window.LecternSync.now(await window.LecternSync.token()); synced = true; load(); }
       const priv = tab === 'private', old = (e) => { if (/new online script/.test(e.message)) return null; throw e; };      // an older online script has no student messages: then the page stays as it was
-      const [r, b, w] = await Promise.all([ask(FN[tab] || 'teacherNotices', cid), priv ? ask('teacherInbox', cid).catch(old) : null, WP ? [] : ask('teacherInboxNew').catch(() => wrote)]); if (me !== turn) return; list = had[cid + tab] = r; wrote = w; if (priv) box = b;
+      const [r, b, w] = await Promise.all([ask(FN[tab] || 'teacherNotices', cid), priv ? ask('teacherInbox', cid).catch(old) : null, WP ? [] : ask('teacherInboxNew').catch(() => wrote)]); if (me !== turn) return; list = had[cid + tab] = r; wrote = w; if (priv) box = b; if (priv && b && talkTo) { const s = talkTo, m = await ask('teacherChat', cid, s); if (me !== turn) return; if (s === talkTo) chatGot(m); }
     } catch (e) { if (me !== turn) return; err = e.message; }
     draw(); if (start && list && tab === 'exit') { start = false; const o = list.find((x) => x.open); if (o) safely(null, () => openExit(o.id)); else exitDlg(); }
   }
@@ -342,14 +405,25 @@
   document.addEventListener('change', async (e) => { const i = e.target; if (i.dataset.chg !== 'inbox') return; i.disabled = true; const c = cid, on = i.checked;
     try { await ask('teacherSetInbox', c, on); toast(on ? 'Students can write to you now' : 'Students cannot write now'); if (c === cid && box) { box.on = on; draw(); } } catch (x) { i.checked = !on; toast(x.message); } i.disabled = false; });
   // new messages appear while the page is open, but never while something is being written or read
-  const quietly = () => { if (document.hidden || tab !== 'private' || !list || W || X || V || $('#dlg').open || $('#main').contains(document.activeElement) || !window.LecternApi.online) return; refresh(); };
-  setInterval(quietly, 60000); document.addEventListener('visibilitychange', quietly);
-  document.addEventListener('change', (e) => { if (e.target.dataset.chg === 'course') { cid = e.target.value; try { localStorage.setItem('lectern-course', cid); } catch (x) { /* storage blocked */ } W = X = V = null; list = null; refresh(); } if (e.target.dataset.chg === 'need') { const n = need(), v = Number(e.target.value); if (v > 0) { n[e.target.dataset.k] = v; try { localStorage.setItem(needKey, JSON.stringify(n)); } catch (x) { /* storage blocked */ } draw(); } }
+  async function quietly() {
+    if (document.hidden || tab !== 'private' || !list || W || X || V || $('#dlg').open || !window.LecternApi.online) return;
+    if (!box || mview !== 'chats') { if (!$('#main').contains(document.activeElement)) refresh(); return; }
+    if (chatBusy || (talkTo && !said)) return; const c = cid, me = turn;                 // the list and the open conversation change by themselves; the box where you write stays as it is
+    try { const [b, w] = await Promise.all([ask('teacherInbox', c), ask('teacherInboxNew')]); if (c !== cid || me !== turn || tab !== 'private' || mview !== 'chats' || !box) return; box.chats = b.chats; wrote = w; if (talkTo) { if (chatBusy) return; await chatLoad(); } chatDraw(); } catch (e) { /* next time */ }
+  }
+  setInterval(() => { if (talkTo) quietly(); }, 15000); setInterval(() => { if (!talkTo) quietly(); }, 40000); document.addEventListener('visibilitychange', quietly);
+  addEventListener('popstate', () => { if (talkTo && !(history.state && history.state.chat)) { talkTo = ''; said = null; draw(); } });
+  if (navigator.serviceWorker && !WP) navigator.serviceWorker.addEventListener('message', (e) => { const m = e.data && e.data.lectern; if (m === 'new') quietly(); if (m === 'open') { const k = LINK.exec(e.data.go); if (k) { closeDlg(); W = X = V = null; list = null; box = null; follow(k); history.replaceState(null, '', '#' + tab); refresh(); } } });
+  document.addEventListener('change', async (e) => { const i = e.target; if (i.dataset.chg !== 'tell') return; i.disabled = true; const on = i.checked;
+    try { if (on) { if (await TP.on(ask)) toast('Notifications are on'); else i.checked = false; } else { await TP.off(ask); toast('Notifications are off'); } } catch (x) { i.checked = !on; toast(x.message); } i.disabled = TP.state() === 'blocked'; if (TP.state() === 'blocked' && !talkTo) draw(); });
+  document.addEventListener('input', (e) => { if (e.target.dataset.inp !== 'chat') return; drafts[chatId(cid, talkTo)] = e.target.value; if (!chatBusy) chatKey = ''; $('#mxErr').textContent = ''; boxSize(); });
+  document.addEventListener('keydown', (e) => { if (e.target.dataset && e.target.dataset.inp === 'chat' && e.key === 'Enter' && !e.shiftKey && !e.isComposing && matchMedia('(hover: hover) and (pointer: fine)').matches) { e.preventDefault(); if (!$('.mx .msg-go').disabled) e.target.form.requestSubmit(); } });
+  document.addEventListener('change', (e) => { if (e.target.dataset.chg === 'course') { cid = e.target.value; try { localStorage.setItem('lectern-course', cid); } catch (x) { /* storage blocked */ } W = X = V = null; list = null; talkTo = ''; said = null; refresh(); } if (e.target.dataset.chg === 'need') { const n = need(), v = Number(e.target.value); if (v > 0) { n[e.target.dataset.k] = v; try { localStorage.setItem(needKey, JSON.stringify(n)); } catch (x) { /* storage blocked */ } draw(); } }
     if (e.target.dataset.chg === 'crit' && e.target.value !== '') { $('#crits').innerHTML = critSets()[+e.target.value][1].map(([n, p]) => critHtml(n, p)).join(''); e.target.value = ''; critSum(); }
     if (e.target.name === 'vis') { const b = $('#dlg button.pri'), plan = e.target.value === 'plan'; $('#showAt').hidden = !plan; if (b && $('#dlg [name=text]')) b.textContent = plan ? 'Plan' : 'Send'; if (plan) $('#dlg [name=show]').focus(); }
     if (e.target.name === 'to') { const n = $$('#dlg [name=to]:checked').length; $('#toN').textContent = n ? plural(n, 'student') + ' chosen. Each gets a separate copy.' : 'Each student gets a separate copy and does not see the others.'; } });
   document.addEventListener('toggle', (e) => { const k = e.target.dataset && e.target.dataset.set; if (!k) return; const s = B.sets.find((x) => x.id === k); opened[k] = e.target.open; if (e.target.open && !e.target.querySelector('ul')) e.target.insertAdjacentHTML('beforeend', bankSet(s)); }, true);
-  document.addEventListener('input', (e) => { if (e.target.dataset.inp === 'find') { find = e.target.value; $('#bankList').innerHTML = bankList(); e.target.form.dataset.hits = L.clean(find) && $('#bankList .bw') ? '1' : ''; } if (e.target.dataset.inp === 'words') wordNote(); if (e.target.name === 'cp') critSum(); if (e.target.name === 'part') sumParts(); if (e.target.dataset.inp === 'who') { const q = e.target.value.toLowerCase(); $$('#dlg .picklist label').forEach((l) => { l.hidden = !l.dataset.n.includes(q); }); } });
-  addEventListener('hashchange', () => { let k = location.hash.slice(1); if (k === 'exit-new') { k = 'exit'; tab = ''; start = true; history.replaceState(null, '', '#exit'); } if (!WP && k === 'words') { location.replace('words.html#words'); return; } if (TABS[k] && k !== tab) { tab = k; W = X = V = null; list = null; refresh(); } });
-  refresh();
+  document.addEventListener('input', (e) => { if (e.target.dataset.inp === 'find') { find = e.target.value; $('#bankList').innerHTML = bankList(); e.target.form.dataset.hits = L.clean(find) && $('#bankList .bw') ? '1' : ''; } if (e.target.dataset.inp === 'words') wordNote(); if (e.target.name === 'cp') critSum(); if (e.target.name === 'part') sumParts(); if (e.target.dataset.inp === 'who') { const q = e.target.value.toLowerCase(); $$('#dlg .picklist > *').forEach((l) => { l.hidden = !l.dataset.n.includes(q); }); } });
+  addEventListener('hashchange', () => { let k = location.hash.slice(1); if (k === 'exit-new') { k = 'exit'; tab = ''; start = true; history.replaceState(null, '', '#exit'); } if (!WP && k === 'words') { location.replace('words.html#words'); return; } if (TABS[k] && k !== tab) { tab = k; W = X = V = null; list = null; talkTo = ''; said = null; refresh(); } });
+  refresh(); if (TP && !WP && window.LecternApi.online) TP.keep((fn, ...a) => (sessionStorage.getItem('lx_tt') || window.LecternStay.on() ? ask(fn, ...a) : Promise.reject(new Error('later'))));
 })();

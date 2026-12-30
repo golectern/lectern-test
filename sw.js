@@ -1,5 +1,5 @@
 /* Keeps Lectern working without internet. The name changes whenever any file changes. */
-const NAME = 'lectern-class-f00e7ff1';
+const NAME = 'lectern-class-9bb9c356';
 const FILES = [
 "./",
 "activities.html",
@@ -87,14 +87,18 @@ self.addEventListener('message', (e) => { const m = e.data; if (m && m.lectern =
 self.addEventListener('push', (e) => {
   let m = {}; try { m = e.data.json(); } catch (x) { /* a notification without words */ }
   e.waitUntil(Promise.all([
-    self.registration.showNotification(m.title || 'Lectern', { body: m.body || 'There is something new.', tag: m.tag || 'lectern', icon: 'icons/lectern-l-192.png', data: m.go || '' }),
+    self.registration.showNotification(m.title || 'Lectern', { body: m.body || 'There is something new.', tag: m.tag || 'lectern', renotify: true, icon: 'icons/lectern-l-192.png', data: m.go || '' }),
     self.navigator.setAppBadge ? self.navigator.setAppBadge().catch(() => {}) : null,
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((l) => l.forEach((c) => c.postMessage({ lectern: 'new' }))),
   ]));
 });
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
-  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((l) => { const c = l.find((x) => x.url.includes('/student.html')); const go = e.notification.data === 'words' ? '#words' : ''; if (c) { if (go) c.postMessage({ lectern: 'words' }); return c.focus(); } return self.clients.openWindow(new URL('student.html' + go, self.registration.scope).href); }));
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((l) => {
+    const go = String(e.notification.data || ''), teacher = /^(chat|sent|news)=/.test(go), page = teacher ? 'class.html' : 'student.html', c = l.find((x) => x.url.includes('/' + page));
+    if (c) { if (go) c.postMessage(teacher ? { lectern: 'open', go } : { lectern: go }); return c.focus(); }
+    return self.clients.openWindow(new URL(page + (go ? '#' + go : ''), self.registration.scope).href);
+  }));
 });
 // Count VOICES up whenever sound files change, so phones do not keep the old ones.
 const VOICES = 'lectern-sound-4';

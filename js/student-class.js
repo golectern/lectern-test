@@ -13,6 +13,7 @@
   // ---------- the home page: one list, or collections ----------
   const ICO = { words: '<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11M9 8h6"/>', quiz: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13l2 2 4-4"/>', tasks: '<path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/>', news: '<path d="M4 10v4h3l8 4V6L7 10zM18.5 9.5a4 4 0 0 1 0 5"/>', private: '<path d="M4 6h16v11H9l-5 4z"/>', live: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>', marks: '<path d="M5 20V10M12 20V4M19 20v-7"/>', bell: '<path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/>', att: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4M16 3v4M8.5 13.5l2.5 2.5 4.5-5"/>' };
   const NAME = { quiz: 'Quizzes', tasks: 'Assignments', news: 'Announcements', private: 'Messages', live: 'Live class', words: 'Daily words', marks: 'Marks', att: 'Attendance', bell: 'Notifications' };
+  const FACE = '<span class="face"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M5 20c.6-4 3.4-6 7-6s6.4 2 7 6"/></svg></span>';
   const chip = (k) => '<span class="stu-chip k-' + k + '"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true">' + ICO[k] + '</svg></span>', pill = (s) => (s ? '<span class="pill ' + s[0] + '">' + s[1] + '</span>' : '');
   const EMPTY = { notices: [], tasks: [], attendance: [], inbox: [] }; let failed = false;
   let view = get('lectern-stu-view') === 'tiles' ? 'tiles' : 'list', sec = '';
@@ -32,14 +33,21 @@
   /** The course of one line: not needed when the student has only one, as it is already on top. */
   const of = (name) => { const l = courses(); if (l.length === 1 && l[0].name === name) return ''; const c = l.find((x) => x.name === name); return c ? short(c, 22) : name || ''; };
   const line = (...a) => a.filter(Boolean).join(' · ');
-  const chats = () => (K || EMPTY).inbox || [], chatName = (c) => (c.unread ? 'Your teacher answered' : c.on ? 'Write to your teacher' : 'Your messages to your teacher');
-  const chatCard = (c, i) => '<button type="button" class="card stu-card' + (c.unread ? ' stu-new' : '') + '" data-c="' + i + '"><header>' + (c.unread ? '<span class="dot" role="img" aria-label="New"></span>' : '') + '<h3>' + chatName(c) + '</h3></header><p class="muted">Only your teacher can see your messages.</p>' + (courses().length > 1 ? '<p class="own muted" dir="auto">' + esc(c.course) + '</p>' : '') + '</button>';
+  const chats = () => (K || EMPTY).inbox || [], told = () => K.notices.filter((n) => n.one);
+  const lately = (t) => { const d = new Date(t); return d.toDateString() === new Date().toDateString() ? d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : d.toLocaleDateString([], { day: 'numeric', month: 'short' }); };
+  /** One line in Messages: a conversation, or a private message from the teacher. */
+  const mail = (go, fresh, name, sub, at) => '<button type="button" class="stu-row mailrow' + (fresh ? ' stu-new' : '') + '" data-mail="' + go + '">' + FACE + '<span class="tx">' + name + (sub ? '<small class="muted' + (sub.own ? ' own" dir="auto' : '') + '">' + esc(sub.own || sub) + '</small>' : '') + '</span><span class="mside">' + (at ? '<small class="own muted">' + lately(at) + '</small>' : '') + (fresh ? '<span class="dot" role="img" aria-label="New"></span>' : '') + '</span></button>';
+  function mails() {
+    const many = courses().length > 1, l = chats().map((c, i) => ({ at: c.at, h: mail('c' + i, c.unread, many ? '<b class="own" dir="auto">' + esc(c.course) + '</b>' : '<b>Teacher</b>', c.unread ? 'New message' : many ? 'Teacher' : '', c.at) }))
+      .concat(told().map((n) => ({ at: n.at, h: mail('n' + K.notices.indexOf(n), !n.read, n.title && !n.answered ? '<b class="own" dir="auto">' + esc(n.title) + '</b>' : '<b>' + noteName(n) + '</b>', n.text ? { own: n.text } : many && n.course ? { own: n.course } : '', n.at) })));
+    return l.length ? '<div class="card stu-list">' + l.sort((a, b) => b.at - a.at).map((x) => x.h).join('') + '</div>' : none;
+  }
   function rows() {
     const out = [];
     H.quizzes().forEach((q, i) => out.push({ k: 'quiz', go: 'q' + i, own: q.title, sub: of(q.course), pill: QUIZ[q.state], todo: q.state === 'available' || q.state === 'in_progress', at: 0 }));
     (K || EMPTY).tasks.forEach((t, i) => { const s = taskState(t); out.push({ k: 'tasks', go: 't' + i, own: t.title, sub: line(t.due && !t.work && !t.returned && when(t.due), of(t.course)), pill: s, todo: s[0] === 'warn', at: t.due || 0 }); });
     (K || EMPTY).notices.forEach((n, i) => out.push({ k: n.one ? 'private' : 'news', go: 'n' + i, own: n.title && !n.answered ? n.title : '', name: noteName(n), sub: line(when(n.at), of(n.course)), pill: n.read ? null : ['info', 'New'], todo: !n.read, at: n.at }));
-    chats().forEach((c, i) => out.push({ k: 'private', go: 'c' + i, name: chatName(c), sub: line(c.unread && when(c.at), of(c.course)), pill: c.unread ? ['info', 'New'] : null, todo: c.unread, at: c.at, chat: true }));
+    chats().forEach((c, i) => out.push({ k: 'private', go: 'c' + i, todo: c.unread, at: c.at }));
     return out;
   }
   const row = (r) => '<button type="button" class="stu-row" data-go="' + r.go + '">' + chip(r.k) + '<span class="tx"><b' + (r.own ? ' class="own" dir="auto"' : '') + '>' + esc(r.own || r.name) + '</b>' + (r.sub ? '<small class="own muted" dir="auto">' + esc(r.sub) + '</small>' : '') + '</span>' + pill(r.pill) + '</button>';
@@ -48,14 +56,15 @@
     heading();
     const all = rows(), has = { marks: !!$('myMarks').innerHTML, att: (K || EMPTY).attendance.length > 0, words: !!window.LecternBank && !window.LecternTry }, extra = ['words', 'live', 'marks', 'att'].filter((k) => has[k] !== false);
     if (view === 'list') {
-      const todo = all.filter((r) => r.todo), rest = all.filter((r) => !r.todo && !r.chat), write = all.filter((r) => !r.todo && r.chat);
-      $('cwAll').innerHTML = (todo.length ? group('To do now', todo) : !K || exitsNow().length ? '' : '<div class="card stu-calm"><p>You have nothing to do now.</p></div>') + group('Everything else', rest) + group('More', write.concat(extra.map((k) => ({ k, go: k, name: NAME[k] }))));
+      const here = all.filter((r) => r.k !== 'private'), todo = here.filter((r) => r.todo), rest = here.filter((r) => !r.todo);      // messages are in the collections only; their number is on that button
+      $('cwAll').innerHTML = (todo.length ? group('To do now', todo) : !K || exitsNow().length ? '' : '<div class="card stu-calm"><p>You have nothing to do now.</p></div>') + group('Everything else', rest) + group('More', extra.map((k) => ({ k, go: k, name: NAME[k] })));
     } else {
       $('cwAll').innerHTML = '<div class="stu-tiles">' + ['quiz', 'tasks', 'news', 'private'].concat(extra).map((k) => { const l = all.filter((r) => r.k === k), n = l.filter((r) => r.todo).length; return '<button type="button" class="card stu-tile" data-go="' + k + '">' + chip(k) + (n ? '<span class="stu-num">' + n + '</span>' : '') + '<b>' + NAME[k] + '</b><small class="muted">' + (extra.includes(k) ? 'Open' : n ? (k === 'news' || k === 'private' ? 'New' : 'To do') : l.length ? 'Up to date' : 'Nothing here yet.') + '</small></button>'; }).join('') + '</div>';
     }
     drawBell();
     if (!K) $('cwAll').insertAdjacentHTML('afterbegin', '<p class="muted" role="status">' + (failed ? 'The connection is busy or lost. Please try again.' : 'Loading…') + '</p>');
     document.querySelectorAll('[data-view]').forEach((b) => { b.classList.toggle('on', b.dataset.view === view); b.setAttribute('aria-pressed', b.dataset.view === view); });
+    { const n = view === 'list' ? all.filter((r) => r.k === 'private' && r.todo).length : 0, b = document.querySelector('[data-view=tiles]'); if (n) b.dataset.n = n; else delete b.dataset.n; b.setAttribute('aria-label', n ? 'Collections, ' + n + ' new messages' : 'Collections'); }
     document.querySelectorAll('#cwAll [data-go], #moreMenu [data-go]').forEach((b) => { b.onclick = () => go(b.dataset.go, b); });
   }
   // ---------- the ⋯ menu: everything a student needs only now and then ----------
@@ -68,7 +77,7 @@
   function big(on) { document.documentElement.classList.toggle('big-text', on); $('btnBig').setAttribute('aria-pressed', String(on)); $('bigPill').textContent = on ? 'On' : 'Off'; $('bigPill').className = 'pill' + (on ? ' ok' : ''); }
   function go(k, b) {
     menu(false);
-    if (NAME[k]) { if (!K && /^(tasks|news|private)$/.test(k)) return; sec = k; place(); scrollTo(0, 0); if (k === 'words') window.LecternWords.open(); return; }
+    if (NAME[k]) { if (!K && /^(tasks|news|private)$/.test(k)) return; if (k === 'private' && chats().length === 1 && !told().length) { openChat(chats()[0]); return; } sec = k; place(); scrollTo(0, 0); if (k === 'words') window.LecternWords.open(); return; }
     const i = +k.slice(1); if (k[0] === 'n') openNote(K.notices[i], b); else if (k[0] === 'c') openChat(chats()[i], b); else if (k[0] === 't') openTask(K.tasks[i]);
     else { const q = $('quizList').querySelector('button[data-i="' + i + '"]'); if (q) q.click(); else go('quiz'); }
   }
@@ -99,15 +108,15 @@
   function draw() {
     if (!K) return;
     liveCard(); bell(); drawExit();
-    const c = K.checkin, unread = K.notices.filter((n) => !n.read), part = (one) => K.notices.filter((n) => n.one === one).map(noteCard).join('') || none;
+    const c = K.checkin, unread = K.notices.filter((n) => !n.read), part = K.notices.filter((n) => !n.one).map(noteCard).join('') || none;
     $('cwIn').innerHTML = !c ? '' : c.done ? '<div class="card stu-in"><h2>You are checked in</h2><p class="own muted" dir="auto">' + esc(c.course) + '</p></div>'
       : '<form class="card stu-in" id="inForm"><h2>Attendance is open</h2><p class="own muted" dir="auto">' + esc(c.course) + '</p>' + (c.code ? '<label for="inCode">Type the code on the class screen</label><input type="text" id="inCode" dir="ltr" inputmode="numeric" autocomplete="off" maxlength="4" required>' : '') + '<button class="btn" id="inGo">I am here</button><div class="err" id="inErr" role="alert"></div></form>';
-    $('cwNews').innerHTML = '<h2>Announcements</h2>' + part(false); $('cwPriv').innerHTML = '<h2>Messages</h2>' + chats().map(chatCard).join('') + (chats().length && !K.notices.some((n) => n.one) ? '' : part(true));
+    $('cwNews').innerHTML = '<h2>Announcements</h2>' + part; $('cwPriv').innerHTML = '<h2>Messages</h2>' + mails();
     $('cwTasks').innerHTML = '<h2>Assignments</h2>' + (K.tasks.map((t, i) => { const s = taskState(t);
       return '<button type="button" class="card stu-card" data-t="' + i + '"><header><h3 class="own" dir="auto">' + esc(t.title) + '</h3>' + pill(s) + '</header><p class="own muted" dir="auto">' + esc(t.course) + '</p>' + (t.returned && t.mark !== null ? '<p><b class="own">' + t.mark + (t.outOf ? ' / ' + t.outOf : '') + '</b></p>' : t.due ? '<p class="muted">Send before <bdi class="own">' + when(t.due) + '</bdi></p>' : '') + '</button>'; }).join('') || none);
     $('cwAtt').innerHTML = '<h2>Attendance</h2>' + (K.attendance.map((a) => { const [held, p, l, ab, e] = a.v; return '<div class="card"><div class="own muted" dir="auto">' + esc(a.course) + '</div><div class="att-nums" style="margin-top:8px"><div><b>' + p + '</b><span class="muted">Present</span></div><div><b>' + l + '</b><span class="muted">Late</span></div><div><b>' + ab + '</b><span class="muted">Absent</span></div><div><b>' + e + '</b><span class="muted">Excused</span></div></div><p class="muted" style="margin-top:8px">Absent <bdi class="own">' + (held ? Math.round(ab / held * 1000) / 10 : 0) + '%</bdi> of <bdi class="own">' + held + '</bdi> classes</p></div>'; }).join('') || none);
     document.querySelectorAll('[data-n]').forEach((b) => { b.onclick = () => openNote(K.notices[+b.dataset.n], b); });
-    document.querySelectorAll('[data-c]').forEach((b) => { b.onclick = () => openChat(chats()[+b.dataset.c], b); });
+    document.querySelectorAll('[data-mail]').forEach((b) => { b.onclick = () => go(b.dataset.mail, b); });
     document.querySelectorAll('[data-t]').forEach((b) => { b.onclick = () => openTask(K.tasks[+b.dataset.t]); });
     if ($('inForm')) $('inForm').onsubmit = (e) => { e.preventDefault(); checkin($('inCode') ? $('inCode').value : ''); };
     drawMain(); place();
@@ -174,18 +183,55 @@
   addEventListener('online', () => { if (K) flush(); });
   // ---------- one message, on a page of its own ----------
   const talkHtml = (l) => l.map((x) => '<div class="tk ' + x.who + '"><small class="muted">' + (x.who === 'me' ? '<span>You</span>' : x.who === 'teacher' ? '<span>Teacher</span>' : '<span class="own" dir="auto">' + esc(x.name) + '</span>') + '<span class="own"> · ' + when(x.at) + '</span></small><p class="own" dir="auto">' + esc(x.text) + '</p></div>').join('');
+  // ---------- a conversation, as in a messaging app ----------
+  const day = (t) => { const a = new Date(t), b = new Date(); a.setHours(0, 0, 0, 0); b.setHours(0, 0, 0, 0); const n = Math.round((b - a) / 864e5); return n === 0 ? '<span>Today</span>' : n === 1 ? '<span>Yesterday</span>' : '<span class="own">' + new Date(t).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' }) + '</span>'; };
+  const bubble = (who, h, at, more) => '<div class="tk ' + who + (more ? ' more' : '') + '"><span class="vh">' + (who === 'me' ? 'You' : 'Teacher') + '</span>' + h + '<small class="own" dir="ltr">' + new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + '</small></div>';
+  const bubbles = (l) => { let d = '', who = ''; return l.map((x) => { const k = day(x.at), head = k === d ? '' : '<div class="msg-day">' + k + '</div>', more = !head && who === x.who; d = k; who = x.who; return head + bubble(x.who, x.html || '<p class="own" dir="auto">' + esc(x.text) + '</p>', x.at, more); }).join(''); };
+  const chatPage = (sub, f) => '<div class="nt nt-chat"><header><button type="button" class="msg-back" id="nOk" aria-label="Back"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>' + FACE + '<div><h1>Teacher</h1>' + (sub ? '<p class="own muted" dir="auto">' + esc(sub) + '</p>' : '') + '</div></header><div class="nt-body" id="msgBody"><div id="nTalk" aria-live="polite"></div></div>' + f + '</div>';
+  const writeBox = (f, t, b, e, hide) => '<form id="' + f + '" class="msg-form"' + (hide ? ' hidden' : '') + '><div class="err" id="' + e + '" role="alert"></div><div class="nt-send"><textarea id="' + t + '" class="own" dir="auto" rows="1" maxlength="1500"></textarea><button class="btn msg-go" id="' + b + '" aria-label="Send"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button></div></form>';
+  const bottom = () => { const b = $('msgBody'); if (b) b.scrollTop = b.scrollHeight; };
+  /** The page is exactly as high as the free part of the screen, so the box stays above the keyboard. */
+  function fit() { const n = document.querySelector('.nt-chat'), v = window.visualViewport; if (!n || !v || v.scale > 1.05) return; const z = document.documentElement.classList.contains('big-text') ? 1.2 : 1, b = $('msgBody'), low = b.scrollHeight - b.scrollTop - b.clientHeight < 60; n.style.height = v.height / z + 'px'; n.style.top = v.offsetTop / z + 'px'; if (low) bottom(); }
+  if (window.visualViewport) ['resize', 'scroll'].forEach((e) => window.visualViewport.addEventListener(e, fit));
+  /** The box to write in. The message is on the screen at once; if it cannot be sent, its text comes back into the box. o.send returns the new list. */
+  function writing(f, t, b, err, o) {
+    let key = '', busy = false; t = $(t); b = $(b); err = $(err); const name = document.documentElement.lang === 'ckb' ? 'پەیامێک بنووسە' : 'Write a message'; t.placeholder = name; t.setAttribute('aria-label', name);
+    const grow = () => { t.style.height = 'auto'; t.style.height = Math.min(140, t.scrollHeight + 2) + 'px'; b.disabled = busy || !t.value.trim(); }; grow();
+    t.oninput = () => { key = ''; err.textContent = ''; grow(); };
+    t.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && matchMedia('(hover: hover) and (pointer: fine)').matches) { e.preventDefault(); if (!b.disabled) $(f).requestSubmit(); } };
+    $(f).onsubmit = async (e) => {
+      e.preventDefault(); const text = t.value; if (busy || !text.trim()) return;
+      busy = true; err.textContent = ''; key = key || Math.random().toString(36).slice(2) + Date.now().toString(36); const mine = key; t.value = ''; grow(); t.focus();
+      $('nTalk').insertAdjacentHTML('beforeend', bubble('me wait', '<p class="own" dir="auto">' + esc(text.trim()) + '</p>', Date.now())); bottom();
+      try { const l = await o.send(text, mine); key = ''; busy = false; if (o.open()) { o.show(l); grow(); } }
+      catch (x) {
+        busy = false; if (H.sessionError(x)) return; if (!o.open()) { H.toast(String(x)); return; }
+        const w = $('nTalk').querySelector('.wait'); if (w) w.remove(); const more = t.value; t.value = more.trim() ? text + '\n' + more : text; key = more.trim() ? '' : mine; err.textContent = x; grow();
+      }
+    };
+    return { busy: () => busy };
+  }
+  const leaveChat = (then) => { chat = null; $('v-note').innerHTML = ''; if (then) then(); H.show('v-home'); draw(); };
+  /** A private message from the teacher, with the replies under it. */
+  function openOne(n, m) {
+    const me = chat = {}, first = (m.title ? '<b class="own" dir="auto">' + esc(m.title) + '</b>' : '') + (m.text ? '<p class="own" dir="auto">' + esc(m.text) + '</p>' : '') + link(m.link) + (m.vanish === 'day' && m.text ? '<p class="msg-note">This message disappears after one day.</p>' : '');
+    const show = (l) => { $('nTalk').innerHTML = bubbles((first ? [{ who: 'teacher', html: first, at: m.at }] : []).concat(l)); bottom(); };
+    $('v-note').innerHTML = chatPage(courses().length > 1 && n.course, m.replies ? writeBox('nForm', 'nText', 'nSend', 'nErr') : ''); H.show('v-note'); fit(); show(m.talk); $('nOk').focus({ preventScroll: true });
+    $('nOk').onclick = () => leaveChat(() => { if (m.vanish === 'read') K.notices = K.notices.filter((x) => x !== n); });
+    if (m.replies) writing('nForm', 'nText', 'nSend', 'nErr', { open: () => chat === me, show, send: (text, key) => H.call('studentReplyNotice', H.token(), n.id, { kind: 'private', text, key }) });
+  }
   async function openNote(n, b) {
     const tk = H.token(); if (b) b.disabled = true;
     try {
-      const m = await H.call('studentOpenNotice', tk, n.id); if (b) b.disabled = false; if (H.token() !== tk) return;
+      const m = await H.call('studentOpenNotice', tk, n.id); if (b) b.disabled = false; if (H.token() !== tk) return; n.read = true; n.answered = false; if (n.one) { openOne(n, m); return; }
       const both = m.replies === 'both'; let kind = m.replies === 'class' ? 'class' : 'private', key = '', busy = false;
       const lists = () => { const p = m.talk.filter((x) => x.kind === 'private'), c = m.talk.filter((x) => x.kind === 'class');
-        $('nTalk').innerHTML = (c.length ? '<h2>Class comments</h2>' + talkHtml(c) : '') + (p.length ? '<h2>' + (m.one ? 'Replies' : 'Only you and your teacher') + '</h2>' + talkHtml(p) : ''); };
-      $('v-note').innerHTML = '<div class="nt"><header><h1>' + (m.one ? 'Private message' : 'Announcement') + '</h1><button type="button" class="btn ghost sm" id="nOk">Close</button></header><div class="nt-body' + (m.one && !m.replies && !m.talk.length ? ' mid' : '') + '">' +
+        $('nTalk').innerHTML = (c.length ? '<h2>Class comments</h2>' + talkHtml(c) : '') + (p.length ? '<h2>' + 'Only you and your teacher' + '</h2>' + talkHtml(p) : ''); };
+      $('v-note').innerHTML = '<div class="nt"><header><h1>Announcement</h1><button type="button" class="btn ghost sm" id="nOk">Close</button></header><div class="nt-body">' +
         (m.title ? '<h2 class="own" dir="auto">' + esc(m.title) + '</h2>' : '') + (m.text ? '<p class="own stu-msg" dir="auto">' + esc(m.text) + '</p>' : '') + link(m.link) + (m.vanish === 'day' ? '<p class="muted">This message disappears after one day.</p>' : '') + '<div id="nTalk"></div></div>' +
         (m.replies ? '<form id="nForm">' + (both ? '<div class="nt-who" role="group" aria-label="Who can see it"><button type="button" data-who="private">Teacher only</button><button type="button" data-who="class">Whole class</button></div>' : '<p class="muted">' + (kind === 'class' ? 'Your class can see your comment.' : 'Only your teacher can see your reply.') + '</p>') +
           '<div class="nt-send"><textarea id="nText" class="own" dir="auto" rows="2" maxlength="1500" aria-label="Write a reply"></textarea><button class="btn" id="nSend">Send</button></div><div class="err" id="nErr" role="alert"></div></form>' : '') + '</div>';
-      lists(); n.read = true; n.answered = false; H.show('v-note'); $('nOk').focus({ preventScroll: true });
+      lists(); H.show('v-note'); $('nOk').focus({ preventScroll: true });
       $('nOk').onclick = () => { $('v-note').innerHTML = ''; if (m.vanish === 'read') K.notices = K.notices.filter((x) => x !== n); H.show('v-home'); draw(); };
       if (!m.replies) return;
       const pick = () => document.querySelectorAll('[data-who]').forEach((x) => { x.classList.toggle('on', x.dataset.who === kind); x.setAttribute('aria-pressed', x.dataset.who === kind); x.onclick = () => { kind = x.dataset.who; pick(); }; }); pick();
@@ -202,29 +248,19 @@
 
   // ---------- the student writes to the teacher: one conversation for each course ----------
   let chat = null;                                     // the open conversation, so an answer can appear while it is on the screen
-  async function openChat(c, b) {
-    const tk = H.token(); if (b) b.disabled = true;
-    try {
-      const got = await H.call('studentChat', tk, c.id); if (b) b.disabled = false; if (H.token() !== tk) return;
-      let key = '', busy = false, count = -1;
-      const show = (m) => {
-        c.unread = false; c.on = m.on; $('cForm').hidden = !m.on; $('cShut').hidden = m.on; $('cNone').hidden = !!m.talk.length;
-        if (m.talk.length === count) return; count = m.talk.length; c.any = count > 0; $('nTalk').innerHTML = talkHtml(m.talk); const l = $('nTalk').lastElementChild; if (l) l.scrollIntoView({ block: 'center' });
-      };
-      $('v-note').innerHTML = '<div class="nt nt-chat"><header><div><h1>Write to your teacher</h1>' + (courses().length > 1 ? '<p class="own muted" dir="auto">' + esc(c.course) + '</p>' : '') + '</div><button type="button" class="btn ghost sm" id="nOk">Close</button></header><div class="nt-body"><p class="muted" id="cNone">Ask a question or tell your teacher something. Your teacher answers here.</p><div id="nTalk" aria-live="polite"></div></div>' +
-        '<p class="muted" id="cShut" hidden>Your teacher has closed messages from students.</p><form id="cForm" class="nt-form"><p class="muted">Only your teacher can see your messages.</p><div class="nt-send"><textarea id="cText" class="own" dir="auto" rows="2" maxlength="1500" aria-label="Write a message"></textarea><button class="btn" id="cSend">Send</button></div><div class="err" id="cErr" role="alert"></div></form></div>';
-      H.show('v-note'); show(got); $('nOk').focus({ preventScroll: true });
-      const me = chat = { async look() { if (busy) return; const m = await H.call('studentChat', tk, c.id); if (chat === me && H.token() === tk && !busy) show(m); } };
-      $('nOk').onclick = () => { chat = null; $('v-note').innerHTML = ''; H.show('v-home'); draw(); };
-      $('cText').oninput = () => { key = ''; };
-      $('cForm').onsubmit = async (e) => {
-        e.preventDefault(); const s = $('cSend'), t = $('cText'); if (busy) return; if (!t.value.trim()) { t.focus(); return; }
-        busy = s.disabled = t.readOnly = true; $('cErr').textContent = ''; key = key || Math.random().toString(36).slice(2) + Date.now().toString(36);
-        try { const m = await H.call('studentSendChat', H.token(), c.id, { text: t.value, key }); key = ''; if (chat === me) { t.value = ''; show(m); } }
-        catch (x) { if (!H.sessionError(x) && chat === me) $('cErr').textContent = x; }
-        busy = s.disabled = t.readOnly = false;
-      };
-    } catch (e) { if (b) b.disabled = false; if (H.token() === tk && !H.sessionError(e)) { H.toast(String(e)); refresh().catch(() => {}); } }
+  function openChat(c) {
+    const tk = H.token(), me = chat = {}; let count = -1, shut = null;
+    const show = (m) => {
+      c.unread = false; c.on = m.on; if (shut !== !m.on) { shut = !m.on; $('cForm').hidden = shut; $('cShut').hidden = !shut; }
+      if (m.talk.length) c.at = m.talk[m.talk.length - 1].at; c.any = m.talk.length > 0; const b = $('msgBody'), low = count < 0 || b.scrollHeight - b.scrollTop - b.clientHeight < 80, wait = !!$('nTalk').querySelector('.wait');
+      if (m.talk.length === count && !wait) return; count = m.talk.length; $('nTalk').innerHTML = bubbles(m.talk); if (low || wait) bottom();
+    };
+    $('v-note').innerHTML = chatPage(courses().length > 1 && c.course, '<p class="muted msg-shut" id="cShut" hidden>Your teacher has closed messages from students.</p>' + writeBox('cForm', 'cText', 'cSend', 'cErr', true));
+    $('nTalk').innerHTML = '<p class="muted msg-load">Loading…</p>'; H.show('v-note'); fit(); $('nOk').focus({ preventScroll: true }); $('nOk').onclick = () => leaveChat();
+    const w = writing('cForm', 'cText', 'cSend', 'cErr', { open: () => chat === me, show, send: (text, key) => H.call('studentSendChat', H.token(), c.id, { text, key }) });
+    let asks = 0; me.look = async () => { if (w.busy()) return; const n = ++asks, m = await H.call('studentChat', tk, c.id); if (chat === me && H.token() === tk && n === asks && !w.busy()) { if (count < 0) $('nTalk').innerHTML = ''; show(m); } };
+    clearTimeout(timer); timer = setTimeout(look, 15000);
+    me.look().catch((e) => { if (chat !== me || H.token() !== tk || H.sessionError(e)) return; H.toast(String(e)); leaveChat(); });
   }
 
   // ---------- one assignment ----------
@@ -300,18 +336,19 @@
 
   /** While the home page is open, ask from time to time whether something is new. */
   async function look() {
-    clearTimeout(timer); timer = setTimeout(look, 40000);
-    if (chat && H.token() && !document.hidden) { const tk = H.token(); try { await chat.look(); } catch (e) { if (H.token() === tk) H.sessionError(e); } return; }
+    clearTimeout(timer); timer = setTimeout(look, chat ? 15000 : 40000);
+    if (chat && H.token() && !document.hidden) { if (!chat.look) return; const tk = H.token(); try { await chat.look(); } catch (e) { if (H.token() === tk) H.sessionError(e); } return; }
     if (!H || !H.token() || document.hidden || $('v-home').classList.contains('hidden') || !$('overlay').classList.contains('hidden')) return;
     const tk = H.token(); flush();
     try { const s = await H.call('studentPing', tk); if (H.token() === tk && (s !== stamp || (K && ((K.checkin && K.checkin.until < Date.now()) || (K.live && K.live.end < Date.now()) || (K.exits || []).some((e) => e.end < Date.now()))))) await refresh(); } catch (e) { if (H.token() === tk) H.sessionError(e); }
   }
   document.addEventListener('visibilitychange', () => { if (!document.hidden && K) look(); });
   function fromLink() { const m = /[#&]in=(\d{4})/.exec(location.hash); if (m) { code = m[1]; history.replaceState(null, '', location.pathname + location.search); } return !!m; }
-  let wantWords = false; const toWords = () => { if (location.hash !== '#words') return false; history.replaceState(null, '', location.pathname + location.search); return true; };
-  if (toWords()) wantWords = true;          // opened from a word reminder
-  const openWords = () => { if (H && H.token() && K && sec !== 'words' && !$('v-home').classList.contains('hidden') && $('overlay').classList.contains('hidden')) go('words'); };
-  addEventListener('hashchange', () => { if (toWords()) openWords(); });
+  // opened from a notification: Daily words, or Messages
+  let want = ''; const fromNote = () => { const k = { '#words': 'words', '#messages': 'private' }[location.hash]; if (!k) return false; history.replaceState(null, '', location.pathname + location.search); want = k; return true; };
+  fromNote();
+  const openPart = (k) => { if (H && H.token() && K && sec !== k && !$('v-home').classList.contains('hidden') && $('overlay').classList.contains('hidden')) { want = ''; go(k); } };
+  addEventListener('hashchange', () => { if (fromNote()) openPart(want); });
   fromLink(); addEventListener('hashchange', () => { if (fromLink() && H && H.token()) { H.show('v-home'); refresh().catch(() => {}); } });
   window.LecternStudentClass = {
     init(host) { H = host; window.LecternWords.init(host);
@@ -319,9 +356,9 @@
       $('btnBig').onclick = () => { const on = !document.documentElement.classList.contains('big-text'); put('lectern-stu-big', on ? '1' : null); big(on); };
       document.addEventListener('click', (e) => { if (!e.target.closest('#btnMore, #moreMenu')) menu(false); });
       document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('moreMenu').hidden) { menu(false); $('btnMore').focus(); } });
-      if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('message', (e) => { if (e.data && e.data.lectern === 'words') openWords(); if (e.data && e.data.lectern === 'new' && H.token() && !$('v-home').classList.contains('hidden') && $('overlay').classList.contains('hidden')) H.reload(); }); document.querySelectorAll('[data-view]').forEach((b) => { b.onclick = () => { view = b.dataset.view; put('lectern-stu-view', view); drawMain(); }; }); $('cwBack').onclick = () => { if (sec === 'words') { window.LecternWords.stop(); window.LecternWords.send(); } sec = ''; draw(); scrollTo(0, 0); }; },
+      if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('message', (e) => { const m = e.data && e.data.lectern; if (m === 'words') openPart('words'); if (m === 'messages' && chat) look(); else if (m === 'messages') refresh().then(() => openPart('private'), () => {}); if (m === 'new' && chat) look(); else if (m === 'new' && H.token() && !$('v-home').classList.contains('hidden') && $('overlay').classList.contains('hidden')) H.reload(); }); document.querySelectorAll('[data-view]').forEach((b) => { b.onclick = () => { view = b.dataset.view; put('lectern-stu-view', view); drawMain(); }; }); $('cwBack').onclick = () => { if (sec === 'words') { window.LecternWords.stop(); window.LecternWords.send(); } sec = ''; draw(); scrollTo(0, 0); }; },
     redraw() { drawMain(); place(); },
-    async home() { failed = false; P.keep(H.call, H.token(), H.sid()).then((now) => { if (now && K) { drawMain(); bell(); } }); const tk = H.token(); try { await refresh(); if (wantWords) { wantWords = false; go('words'); } } catch (e) { if (H.token() !== tk) return; if (!H.sessionError(e) && !K) { failed = true; drawMain(); } } clearTimeout(timer); timer = setTimeout(look, 40000); },
+    async home() { failed = false; P.keep(H.call, H.token(), H.sid()).then((now) => { if (now && K) { drawMain(); bell(); } }); const tk = H.token(); try { await refresh(); if (want) { const k = want; want = ''; go(k); } } catch (e) { if (H.token() !== tk) return; if (!H.sessionError(e) && !K) { failed = true; drawMain(); } } clearTimeout(timer); timer = setTimeout(look, 40000); },
     clear() { chat = null; menu(false); quiet(); window.LecternWords.clear(); K = null; tickets = {}; thanks = {}; exitLook = ''; exitBusy = false; exitRun++; task = null; files = []; busy = false; if ($('cwAsk')) $('cwAsk').remove(); sec = ''; place(); code = ''; clearTimeout(timer); ['cwLive', 'cwBell', 'cwIn', 'cwExit', 'cwAll', 'cwNews', 'cwPriv', 'cwTasks', 'cwAtt', 'v-note', 'v-task'].forEach((i) => { $(i).innerHTML = ''; }); try { if (navigator.clearAppBadge) navigator.clearAppBadge().catch(() => {}); } catch (e) { /* no badges here */ } },
   };
 })();

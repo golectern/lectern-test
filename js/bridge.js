@@ -4,7 +4,7 @@
   'use strict';
   const server = /^https:\/\/script\.google\.com\/|^http:\/\/(127\.0\.0\.1|localhost)[:/]/.test((window.LECTERN || {}).server || '') ? window.LECTERN.server : '';
   // Safe to send again if the connection fails: repeating them changes nothing
-  const REPEAT = /^(student\w+|startQuiz|saveAnswers|submitQuiz|teacher(Login|Inbox|InboxNew|SetInbox|Chat|SendChat|Quizzes|Board|Detail|QuizInfo|Questions|Lesson|Note|Bank|Roster|Courses|ClassList|MarksInfo|Analysis|AiPack|Gradebook|MarksExcel|Export|Template|Slips|Notices|NoticeReads|NoticeTalk|DeleteTalk|SetLive|Tasks|TaskWork|TaskFile|CheckinStatus|StopCheckin|OpenExit|CloseExit|Exits|ExitAnswers|Comments|SaveComments|Care|SaveWords|WordSets|WordReport|DailyWords|Stay|Resume|StayOff|Stays|StayClear|ShareAttendance|SaveTaskMarks))$/;
+  const REPEAT = /^(student\w+|startQuiz|saveAnswers|submitQuiz|teacher(Login|PushKey|PushOn|PushOff|Inbox|InboxNew|SetInbox|Chat|SendChat|Quizzes|Board|Detail|QuizInfo|Questions|Lesson|Note|Bank|Roster|Courses|ClassList|MarksInfo|Analysis|AiPack|Gradebook|MarksExcel|Export|Template|Slips|Notices|NoticeReads|NoticeTalk|DeleteTalk|SetLive|Tasks|TaskWork|TaskFile|CheckinStatus|StopCheckin|OpenExit|CloseExit|Exits|ExitAnswers|Comments|SaveComments|Care|SaveWords|WordSets|WordReport|DailyWords|Stay|Resume|StayOff|Stays|StayClear|ShareAttendance|SaveTaskMarks))$/;
   const BUSY = 'The connection is busy or lost. Please try again.';
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -44,6 +44,8 @@
   const KEY = 'lectern-stay', WANT = 'lectern-stay-want', EXPIRED = 'SESSION_EXPIRED', swap = {};
   const get = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } }, put = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { /* storage blocked */ } };
   const tab = (v) => { try { sessionStorage.setItem('lx_tt', v); } catch (e) { /* storage blocked */ } };
+  /** Signed out here: this device must not show who wrote. */
+  const quiet = () => { if (!get('lx_tpush')) return; put('lx_tpush', null); if (navigator.serviceWorker) navigator.serviceWorker.getRegistration().then((r) => r && r.pushManager && r.pushManager.getSubscription()).then((s) => s && s.unsubscribe()).catch(() => {}); };
   let resuming = null;
   function resume() {
     return resuming = resuming || online('teacherResume', [get(KEY)]).then((r) => { tab(r.token); return r.token; }, (e) => { if (e.message === BUSY) throw e; put(KEY, null); throw new Error(EXPIRED); }).finally(() => { resuming = null; });
@@ -62,7 +64,7 @@
     box: () => '<label class="stayme"><input type="checkbox" data-stay' + ((get(WANT) || (phone() ? '1' : '0')) === '1' ? ' checked' : '') + '><span>Keep me signed in on this device<small>Not on a shared classroom computer</small></span></label>',
     /** After signing in with the password. An older online script does not know this yet: then nothing changes. */
     async after(token, on) { put(WANT, on ? '1' : '0'); const old = get(KEY); if (old) { put(KEY, null); online('teacherStayOff', [old]).catch(() => {}); } if (on) try { put(KEY, (await online('teacherStay', [token, device()])).key); } catch (e) { /* asks again next time */ } },
-    off() { const k = get(KEY); put(KEY, null); try { sessionStorage.removeItem('lx_tt'); } catch (e) { /* storage blocked */ } return k ? online('teacherStayOff', [k]).catch(() => {}) : Promise.resolve(); },
+    off() { const k = get(KEY); put(KEY, null); quiet(); try { sessionStorage.removeItem('lx_tt'); } catch (e) { /* storage blocked */ } return k ? online('teacherStayOff', [k]).catch(() => {}) : Promise.resolve(); },
   };
   const call = (fn, ...args) => (server ? (/^teacher(?!Login$|Resume$|StayOff$)/.test(fn) ? teacher(fn, args) : online(fn, args)) : local(fn, JSON.parse(JSON.stringify(args.map((a) => (a === undefined ? null : a))))));
 
