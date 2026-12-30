@@ -175,7 +175,6 @@
     <button id="btnLogin" class="btn block">Sign in</button>
     <div id="loginErr" class="err"></div>
   </div>
-  <div class="narrow" style="margin-top:14px"><div class="card joincard"><h2>Live class</h2><p class="muted">Type the code on the screen, or scan the QR code with your camera.</p><form class="row jf"><input type="text" class="jc" aria-label="Class code" maxlength="8" autocomplete="off" autocapitalize="characters" style="flex:1;width:auto;min-width:120px" required><button class="btn">Join</button></form></div></div>
 </section>
 
 <!-- HOME -->
@@ -298,6 +297,7 @@
 <script src="js/install.js"></script>
 <script src="js/push.js"></script>
 <script src="js/words-bank.js"></script>
+<script src="js/say.js"></script>
 <script src="js/words.js"></script>
 <script src="js/student-class.js"></script>
 <script>
@@ -865,7 +865,7 @@
     var saved = load('lx_t'), kept1 = remembered();
     if (!saved && kept1 && kept1.t && Date.now() - kept1.at < 5.5 * 36e5) { saved = kept1.t; store('lx_t', saved); }
     if (saved) { S.token = saved; loadHome(); } else if (!signInAgain()) show('v-login');
-    if (!window.LecternApi.online && !(window.LecternEngine && window.LecternEngine.ready())) { $('btnLogin').disabled = true; $('loginErr').textContent = 'Quizzes are not online yet. You can still join a live class below.'; }
+    if (!window.LecternApi.online && !(window.LecternEngine && window.LecternEngine.ready())) { $('btnLogin').disabled = true; $('loginErr').textContent = 'Quizzes are not online yet. To join a live class, scan the QR code on the screen with your camera.'; }
   }
 })();
 </script>

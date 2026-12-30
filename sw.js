@@ -1,5 +1,5 @@
 /* Keeps Lectern working without internet. The name changes whenever any file changes. */
-const NAME = 'lectern-class-6658cfbc';
+const NAME = 'lectern-class-2e0e9bbe';
 const FILES = [
 "./",
 "activities.html",
@@ -40,6 +40,7 @@ const FILES = [
 "js/pictures.js",
 "js/push.js",
 "js/sample.js",
+"js/say.js",
 "js/shell.js",
 "js/student-class.js",
 "js/student-lang.js",
@@ -48,6 +49,8 @@ const FILES = [
 "js/try.js",
 "js/ui.js",
 "js/words-bank.js",
+"js/words-common.js",
+"js/words-idioms.js",
 "js/words.js",
 "live/css/app.css",
 "live/index.html",
@@ -93,7 +96,16 @@ self.addEventListener('notificationclick', (e) => {
   e.notification.close();
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((l) => { const c = l.find((x) => x.url.includes('/student.html')); const go = e.notification.data === 'words' ? '#words' : ''; if (c) { if (go) c.postMessage({ lectern: 'words' }); return c.focus(); } return self.clients.openWindow(new URL('student.html' + go, self.registration.scope).href); }));
 });
+// The voices of the words: kept after the first time in a store of their own, and given in parts, as an iPhone asks for them
+async function sound(q) {
+  const c = await caches.open('lectern-sound'), u = q.url.split('?')[0]; let r = await c.match(u);
+  if (!r) { r = await fetch(u); if (r.status !== 200) return r; await c.put(u, r.clone()); }
+  const m = /^bytes=(\d+)-(\d*)$/.exec(q.headers.get('range') || ''); if (!m) return r;
+  const b = await r.arrayBuffer(), from = +m[1], to = Math.min(m[2] ? +m[2] : Infinity, b.byteLength - 1); if (from > to) return new Response(null, { status: 416, headers: { 'Content-Range': 'bytes */' + b.byteLength } });
+  return new Response(b.slice(from, to + 1), { status: 206, headers: { 'Content-Type': 'audio/mpeg', 'Accept-Ranges': 'bytes', 'Content-Length': String(to - from + 1), 'Content-Range': 'bytes ' + from + '-' + to + '/' + b.byteLength } });
+}
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET' || !e.request.url.startsWith(self.registration.scope)) return;
+  if (e.request.url.startsWith(self.registration.scope + 'audio/')) { e.respondWith(sound(e.request)); return; }
   e.respondWith(caches.open(NAME).then((c) => c.match(e.request, { ignoreSearch: true }).then((hit) => hit || fetch(e.request).then((r) => { if (r.ok && r.status === 200) c.put(e.request, r.clone()); return r; }))));
 });

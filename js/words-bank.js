@@ -421,10 +421,35 @@ subtle|adj|ˈsʌtl|not easy to notice|There is a subtle difference in meaning.|a
 superficial|adj|ˌsuːpəˈfɪʃl|not deep or complete|He has only a superficial knowledge of the topic.|a superficial understanding, superficial similarities|superficially
 ubiquitous|adj|juːˈbɪkwɪtəs|found everywhere|Mobile phones are now ubiquitous.|become ubiquitous, seemingly ubiquitous|ubiquity
 widespread|adj|ˈwaɪdspred|existing in many places or among many people|There is widespread support for the idea.|widespread use, widespread belief|`]);
-  const words = [], sets = T.map((t) => ({ id: t[0], name: t[1], level: t[2], words: [] }));
-  T.forEach((t, k) => t[3].trim().split('\n').forEach((l) => { const p = l.split('|'), w = { i: words.length + 1, w: p[0], k: p[1], p: p[2], m: p[3], x: p[4], c: p[5], f: p[6], t: sets[k].id }; words.push(w); sets[k].words.push(w); }));
-  const KIND = { n: 'noun', v: 'verb', adj: 'adjective', adv: 'adverb', prep: 'preposition', conj: 'conjunction', phr: 'phrase' };
-  /** The word of the day: the same one for everybody on that day. Push.gs counts in the same way (dayWord_). */
-  const today = (t) => { const d = t || new Date(), n = Math.floor((d.getTime() - d.getTimezoneOffset() * 60000) / 864e5); return words[(n * 157 + 11) % words.length]; };
-  return { sets, words, KIND, today };
+  const words = [], sets = [], at = {}, LEVELS = { A1: 'Beginner', A2: 'Elementary', B1: 'Intermediate', B2: 'Upper-intermediate' }, GROUPS = [['common', 'Everyday words'], ['acad', 'Academic words'], ['idioms', 'Idioms']];
+  const KIND = { n: 'noun', v: 'verb', adj: 'adjective', adv: 'adverb', prep: 'preposition', conj: 'conjunction', pron: 'pronoun', excl: 'exclamation', phr: 'phrase', idiom: 'idiom' };
+  /** One part of the bank. Its numbers start after `base`, so a longer part never moves the numbers of another one. */
+  function add(group, base, list) {
+    if (sets.some((s) => s.group === group)) return; let n = base; orders = {}; spoken = null;
+    list.forEach((t) => { const s = { id: t[0], name: t[1], level: t[2], group, words: [] }; sets.push(s); t[3].trim().split('\n').forEach((l) => { const p = l.split('|'), w = { i: ++n, w: p[0], k: p[1], p: p[2], m: p[3], x: p[4], c: p[5], f: p[6], t: s.id }; words.push(w); at[n] = w; s.words.push(w); }); });
+  }
+  const get = (i) => at[i], set = (id) => sets.find((s) => s.id === id), LV = ['A1', 'A2', 'B1', 'B2', 'C1'], lev = (s) => Math.max(0, LV.indexOf(s.level.slice(0, 2)));
+  // Push.gs has the same three functions (wordOrder_, wordsToday_, wordHours_), so a reminder and the page always show the same words.
+  /** All numbers in the order of learning: the chosen topic, then what fits next, and easier words last. The topics take turns. */
+  let orders = {}, spoken = null;
+  function order(topic) {
+    topic = topic || 'b1'; if (orders[topic]) return orders[topic];
+    const one = set(topic), l = LV.indexOf(topic.toUpperCase()), g = one ? one.group : l > -1 || !/^(acad|idioms)$/.test(topic) ? 'common' : topic, from = one ? lev(one) : l > -1 ? l : 2, all = [];
+    sets.forEach((s, k) => { const v = lev(s), r = (one ? s === one : s.group === g && (g !== 'common' || v === from)) ? 0 : v < from ? 4 : s.group === g ? 1 : s.group === 'idioms' ? 3 : 2; s.words.forEach((w, p) => all.push([r, v, p, k, w.i])); });
+    const o = all.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2] || a[3] - b[3]).map((x) => x[4]); o.top = all.filter((x) => !x[0]).length; return (orders[topic] = o);
+  }
+  /** Today's words and what comes after them. They stay the same all day, and move on after a day without practice (missed words come back later). */
+  function todays(list, state, hours, goal, now, tz) {
+    const day = (t) => Math.floor((t + tz * 6e4) / 864e5), d = day(now); let last = null; hours.forEach((h) => { const x = day(h * 36e5 + 18e5); if (x < d && (last === null || x > last)) last = x; });
+    const open = (i) => !state[i] || day(state[i].f) === d, top = list.slice(0, list.top).filter(open), rest = list.slice(list.top).filter(open), pool = top.length ? top : rest, from = pool.length ? (last === null ? d % 30 : d - last - 1) * goal % pool.length : 0, turn = pool.slice(from).concat(pool.slice(0, from), pool === top ? rest : []);
+    return turn.filter((i) => state[i]).concat(turn.filter((i) => !state[i]));
+  }
+  /** The hours of the word reminders: the first one is chosen, the others follow during the day. */
+  function hours(day, goal) { const gap = goal > 1 ? Math.max(1, Math.min(3, Math.floor((21 - day) / (goal - 1)))) : 0, l = []; for (let k = 0; k < goal && day + k * gap < 24; k++) l.push(day + k * gap); return l; }
+  /** The teacher's word of the day: the same one for everybody on that day. */
+  function today(t) { const d = t || new Date(), n = Math.floor((d.getTime() - d.getTimezoneOffset() * 60000) / 864e5), l = words.filter((w) => { const s = set(w.t); return s.group === 'acad' || (s.group === 'common' && lev(s) >= 2); }); return l[(n * 157 + 11) % l.length]; }
+  /** The number of a word by its spelling, for words in the teacher's own lists. */
+  function find(text) { if (!spoken) { spoken = {}; words.forEach((w) => { const k = w.w.toLowerCase(); if (!spoken[k]) spoken[k] = w.i; }); } return spoken[String(text).toLowerCase().trim()] || 0; }
+  add('acad', 0, T);
+  return { sets, words, KIND, LEVELS, GROUPS, add, get, set, order, todays, hours, today, find };
 })();

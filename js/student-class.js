@@ -205,12 +205,12 @@
       '<div class="card"><h2>Your work</h2>' + (w ? '<p class="muted">Sent <bdi class="own">' + when(w.at) + '</bdi></p>' : '') +
       (shut ? (w ? (w.text ? '<p class="own stu-msg" dir="auto">' + esc(w.text) + '</p>' : '') + link(w.link) + '<div class="stu-files" id="tFiles"></div>' : '<p class="muted">' + (t.returned ? 'You did not send this assignment.' : 'The time for this assignment is over.') + '</p>')
         : '<label class="fld" for="tText">Write your answer here</label><textarea id="tText" class="own" dir="auto" rows="7">' + esc(draft !== null ? draft : w ? w.text : '') + '</textarea><label class="fld" for="tLink">Or add a link</label><input type="text" id="tLink" class="own" dir="ltr" inputmode="url" value="' + esc(w ? w.link : '') + '">' +
-          (t.files ? '<div class="stu-files" id="tFiles"></div><button type="button" class="btn ghost" id="tAdd">Add a file or photo</button><input type="file" id="tFile" accept="' + OK + '" multiple hidden>' : '') + (t.due && Date.now() > t.due ? '<p class="muted" style="margin-top:10px">The time is over. Your work will be marked as late.</p>' : '') +
+          (t.files ? '<div class="stu-files" id="tFiles"></div><div class="row tacts"><button type="button" class="btn ghost" id="tAdd">Add a file or photo</button><button type="button" class="btn ghost" id="tMic"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>Record your voice</span></button></div><div id="tRec" class="rec" hidden></div><input type="file" id="tFile" accept="' + OK + '" multiple hidden>' : '') + (t.due && Date.now() > t.due ? '<p class="muted" style="margin-top:10px">The time is over. Your work will be marked as late.</p>' : '') +
           '<div class="err" id="tErr" role="alert"></div><button class="btn block" id="tSend">' + (w ? 'Send again' : 'Send to the teacher') + '</button>' + (w ? '<p class="muted" style="margin-top:8px">Your new version replaces the old one.</p>' : '')) + '</div>';
-    H.show('v-task'); $('tBack').onclick = () => { if (sending) return; H.show('v-home'); refresh().catch(() => {}); }; list(shut);
+    H.show('v-task'); $('tBack').onclick = () => { if (sending) return; quiet(); H.show('v-home'); refresh().catch(() => {}); }; list(shut);
     if (shut) return;
     $('tText').oninput = () => put(draftKey(t), $('tText').value);
-    if (t.files) { $('tAdd').onclick = () => $('tFile').click(); $('tFile').onchange = (e) => add([...e.target.files]); }
+    if (t.files) { $('tAdd').onclick = () => $('tFile').click(); $('tFile').onchange = (e) => add([...e.target.files]); $('tMic').onclick = record; }
     $('tSend').onclick = send;
   }
   function list(shut) { const b = $('tFiles'); if (!b) return; b.innerHTML = files.map((f, i) => '<div><span class="own" dir="auto">' + esc(f.name) + '</span><small class="own muted">' + (f.up ? '' : size(f.size)) + '</small>' + (f.up ? '<small class="muted">Uploading…</small>' : shut ? '' : '<button type="button" class="btn ghost sm" data-x="' + i + '" aria-label="Remove">✕</button>') + '</div>').join(''); b.querySelectorAll('[data-x]').forEach((x) => { x.onclick = () => { files.splice(+x.dataset.x, 1); list(); }; }); }
@@ -234,7 +234,34 @@
     }
     $('tSend').disabled = files.some((f) => f.up);
   }
+  // ---------- a voice recording of up to one minute ----------
+  let rec = null;                                              // { m: recorder, s: microphone, url, f: the finished file }
+  const LONG = 60, clock = (n) => Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0');
+  /** Stops everything and forgets a recording that was not added. */
+  function quiet() { const r = rec; rec = null; if (r) { clearInterval(r.tick); if (r.m && r.m.state !== 'inactive') r.m.stop(); if (r.s) r.s.getTracks().forEach((x) => x.stop()); if (r.url) URL.revokeObjectURL(r.url); } if ($('tRec')) { $('tRec').hidden = true; $('tRec').innerHTML = ''; $('tMic').disabled = false; } }
+  async function record() {
+    quiet(); $('tErr').textContent = ''; if (files.length >= MAX) { $('tErr').textContent = 'You can add up to 5 files.'; return; }
+    if (!window.MediaRecorder || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { $('tErr').textContent = 'This browser cannot record. Record with your phone, then add the file here.'; return; }
+    const r = rec = {}, bits = []; $('tMic').disabled = true;
+    try { r.s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); } catch (e) { if (rec !== r) return; quiet(); $('tErr').textContent = /NotAllowed|Security/.test(e.name) ? 'The microphone is blocked. Allow it for Lectern in the settings of your phone, then try again.' : 'The microphone could not be opened. Close other apps that use it, then try again.'; return; }
+    if (rec !== r) { r.s.getTracks().forEach((x) => x.stop()); return; }
+    const type = ['audio/mp4;codecs=mp4a.40.2', 'audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg'].find((x) => MediaRecorder.isTypeSupported(x));
+    try { r.m = new MediaRecorder(r.s, Object.assign({ audioBitsPerSecond: 64000 }, type ? { mimeType: type } : {})); r.m.start(1000); } catch (e) { quiet(); $('tErr').textContent = 'The microphone could not be opened. Close other apps that use it, then try again.'; return; }
+    const from = Date.now(); r.m.ondataavailable = (e) => { if (e.data.size) bits.push(e.data); }; const stop = () => { if (r.m.state !== 'inactive') r.m.stop(); };
+    r.m.onstop = () => { clearInterval(r.tick); r.s.getTracks().forEach((x) => x.stop()); if (rec === r) heard(r, new Blob(bits, { type: (r.m.mimeType || type || 'audio/mp4').split(';')[0] })); };
+    $('tRec').hidden = false; $('tRec').innerHTML = '<div class="rec-now"><i aria-hidden="true"></i><b>Recording</b><span class="own" dir="ltr" id="tTime">0:00 / ' + clock(LONG) + '</span></div><div class="wd-bar"><i id="tBar" style="width:0"></i></div><button type="button" class="btn" id="tStop">Stop</button>';
+    $('tStop').onclick = stop; $('tStop').focus({ preventScroll: true }); $('tRec').scrollIntoView({ block: 'nearest' });
+    r.tick = setInterval(() => { const n = Math.min(LONG, Math.floor((Date.now() - from) / 1000)); if (rec !== r || !$('tTime')) return; $('tTime').textContent = clock(n) + ' / ' + clock(LONG); $('tBar').style.width = n / LONG * 100 + '%'; if (n >= LONG) stop(); }, 250);
+  }
+  /** Listen first, then add it to the work or record again. */
+  function heard(r, b) {
+    if (b.size < 200) { quiet(); $('tErr').textContent = 'Nothing was recorded. Please try again.'; return; }
+    const end = /mp4/.test(b.type) ? 'm4a' : /ogg/.test(b.type) ? 'ogg' : 'webm', n = files.filter((f) => /^Voice recording/.test(f.name)).length + 1; r.f = new File([b], 'Voice recording ' + n + '.' + end, { type: b.type }); r.url = URL.createObjectURL(b);
+    $('tMic').disabled = false; $('tRec').innerHTML = '<p>Listen to your recording, then add it to your work.</p><audio controls src="' + r.url + '"></audio><div class="row"><button type="button" class="btn" id="tUse">Add this recording</button><button type="button" class="btn ghost" id="tAgain">Record again</button><button type="button" class="btn ghost" id="tDrop">Delete</button></div>';
+    $('tUse').onclick = () => { const f = r.f; quiet(); add([f]); }; $('tAgain').onclick = record; $('tDrop').onclick = quiet; $('tUse').focus({ preventScroll: true }); $('tRec').scrollIntoView({ block: 'nearest' });
+  }
   async function send() {
+    if (rec) { $('tErr').textContent = 'Add or delete your voice recording first.'; return; }
     const t = task, b = $('tSend'); b.disabled = true; sending = true; $('tErr').textContent = '';
     try { await H.call('studentSendTask', H.token(), t.id, { text: $('tText').value, link: $('tLink').value, files }); put(draftKey(t), null); sending = false; H.toast('Your work was sent'); H.show('v-home'); await refresh(); } catch (e) { if (!H.sessionError(e)) $('tErr').textContent = e; }
     sending = false; b.disabled = false;
@@ -263,6 +290,6 @@
       if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('message', (e) => { if (e.data && e.data.lectern === 'words') openWords(); if (e.data && e.data.lectern === 'new' && H.token() && !$('v-home').classList.contains('hidden') && $('overlay').classList.contains('hidden')) H.reload(); }); document.querySelectorAll('[data-view]').forEach((b) => { b.onclick = () => { view = b.dataset.view; put('lectern-stu-view', view); drawMain(); }; }); $('cwBack').onclick = () => { if (sec === 'words') { window.LecternWords.stop(); window.LecternWords.send(); } sec = ''; draw(); scrollTo(0, 0); }; },
     redraw() { drawMain(); place(); },
     async home() { failed = false; P.keep(H.call, H.token(), H.sid()).then((now) => { if (now && K) { drawMain(); bell(); } }); const tk = H.token(); try { await refresh(); if (wantWords) { wantWords = false; go('words'); } } catch (e) { if (H.token() !== tk) return; if (!H.sessionError(e) && !K) { failed = true; drawMain(); } } clearTimeout(timer); timer = setTimeout(look, 40000); },
-    clear() { menu(false); window.LecternWords.clear(); K = null; tickets = {}; thanks = {}; exitLook = ''; exitBusy = false; exitRun++; task = null; files = []; busy = false; if ($('cwAsk')) $('cwAsk').remove(); sec = ''; place(); code = ''; clearTimeout(timer); ['cwLive', 'cwBell', 'cwIn', 'cwExit', 'cwAll', 'cwNews', 'cwPriv', 'cwTasks', 'cwAtt', 'v-note', 'v-task'].forEach((i) => { $(i).innerHTML = ''; }); try { if (navigator.clearAppBadge) navigator.clearAppBadge().catch(() => {}); } catch (e) { /* no badges here */ } },
+    clear() { menu(false); quiet(); window.LecternWords.clear(); K = null; tickets = {}; thanks = {}; exitLook = ''; exitBusy = false; exitRun++; task = null; files = []; busy = false; if ($('cwAsk')) $('cwAsk').remove(); sec = ''; place(); code = ''; clearTimeout(timer); ['cwLive', 'cwBell', 'cwIn', 'cwExit', 'cwAll', 'cwNews', 'cwPriv', 'cwTasks', 'cwAtt', 'v-note', 'v-task'].forEach((i) => { $(i).innerHTML = ''; }); try { if (navigator.clearAppBadge) navigator.clearAppBadge().catch(() => {}); } catch (e) { /* no badges here */ } },
   };
 })();

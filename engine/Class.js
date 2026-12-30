@@ -589,14 +589,14 @@ function wordsFor_(places) { return tb_('WordSets').rows.filter(function (r) { r
 function studentWords(token) {
   const auth = studentAuth_(token), places = places_(auth), me = auth.sid.toUpperCase(), rows = wordRows_('').filter(function (r) { return r.sid === me; });
   const bank = rows.filter(function (r) { return r.id === BANK; }), hours = {}; rows.forEach(function (r) { hours[Math.floor(r.at / 36e5)] = true; }); const plan = wordPlans_().who[me] || {};
-  return { now: Date.now(), goal: plan.goal || 5, topic: plan.topic || '', state: wordState_(bank), hours: Object.keys(hours).map(Number), sets: tb_('WordSets').rows.filter(function (r) { return bool_(r.Open) && placeFor_(places, r); }).map(function (r) { const o = wordsOut_(r); return { id: o.id, title: o.title, course: placeFor_(places, r).name, at: o.at, words: o.words, state: wordState_(rows.filter(function (x) { return x.id === o.id; })) }; }).sort(function (a, b) { return b.at - a.at; }) };
+  return { now: Date.now(), goal: plan.goal || 3, topic: plan.topic || '', state: wordState_(bank), hours: Object.keys(hours).map(Number), sets: tb_('WordSets').rows.filter(function (r) { return bool_(r.Open) && placeFor_(places, r); }).map(function (r) { const o = wordsOut_(r); return { id: o.id, title: o.title, course: placeFor_(places, r).name, at: o.at, words: o.words, state: wordState_(rows.filter(function (x) { return x.id === o.id; })) }; }).sort(function (a, b) { return b.at - a.at; }) };
 }
 /** x: { key, right: [word numbers], wrong: [...] }: one short practice. */
 function studentSendWords(token, id, x) {
   const auth = studentAuth_(token), bank = str_(id) === BANK, set = bank ? null : wordSet_(id).r, key = str_(x && x.key).replace(/[^a-z0-9]/gi, '').slice(0, 40), k = 'wd:' + auth.sid.toUpperCase() + ':' + key;
   if (!bank && !placeFor_(places_(auth), set)) throw new Error('This word list is for another class.');
   const known = {}; if (!bank) parse_(set.Words, []).forEach(function (w) { known[w.i] = true; });
-  const pick = function (l) { const had = {}; return (Array.isArray(l) ? l : []).slice(0, 200).map(Number).filter(function (n) { if (!(bank ? n > 0 && n <= 3000 && n % 1 === 0 : known[n]) || had[n]) return false; had[n] = true; return true; }); };
+  const pick = function (l) { const had = {}; return (Array.isArray(l) ? l : []).slice(0, 200).map(Number).filter(function (n) { if (!(bank ? n > 0 && n <= 9999 && n % 1 === 0 : known[n]) || had[n]) return false; had[n] = true; return true; }); };
   const wrong = pick(x && x.wrong), right = pick(x && x.right).filter(function (n) { return wrong.indexOf(n) < 0; });
   if (!key || (!right.length && !wrong.length) || cache_().get(k)) return { ok: true };
   if (!SpreadsheetApp.getActive().getSheetByName('WordWork')) withLock_(function () { tb_('WordWork', true); });
@@ -605,13 +605,15 @@ function studentSendWords(token, id, x) {
   return { ok: true };
 }
 
-// ── Daily words: the academic word bank (js/words-bank.js), a goal for each day, and reminders of their own ──
-const BANK = 'bank', GOALS = [3, 5, 10, 15, 20];
+// ── Daily words: the word bank (js/words-bank.js, words-common.js, words-idioms.js), a goal for each day, and reminders of their own ──
+const BANK = 'bank', GOALS = [1, 2, 3, 5];
+/** Words a day: 1, 2, 3 or 5. A larger number from an earlier version counts as 5. */
+function wordGoal_(v) { const n = Number(v); return GOALS.indexOf(n) > -1 ? n : n > 5 ? 5 : 3; }
 /** The newest row counts: of a student for the goal, and of a phone for its reminders. */
 function wordPlans_() {
   const who = {}, phone = {};
   tb_('WordPlan').rows.forEach(function (r) {
-    const sid = str_(r.SID), e = str_(r.Endpoint); if (sid !== '-') who[sid.toUpperCase()] = { goal: Number(r.Goal) || 5, topic: str_(r.Topic) };
+    const sid = str_(r.SID), e = str_(r.Endpoint); if (sid !== '-') who[sid.toUpperCase()] = { goal: wordGoal_(r.Goal), topic: str_(r.Topic) };
     if (!e) return; if (sid === '-') delete phone[e]; else phone[e] = { sid: sid, tz: Number(r.Tz) || 0, day: Number(r.Day), remind: Number(r.Remind), endpoint: e, p256: str_(r.P256), auth: str_(r.Auth) };
   });
   return { who: who, phone: phone };
@@ -620,7 +622,7 @@ function wordPlans_() {
 function studentWordPlan(token, x) {
   const auth = studentAuth_(token), hour = function (v) { const n = Number(v); return v !== null && v !== '' && n >= 0 && n <= 23 && n % 1 === 0 ? n : -1; }; x = x || {};
   if (!SpreadsheetApp.getActive().getSheetByName('WordPlan')) withLock_(function () { tb_('WordPlan', true); });
-  const all = wordPlans_(), old = all.who[auth.sid.toUpperCase()], goal = GOALS.indexOf(Number(x.goal)) > -1 ? Number(x.goal) : x.goal === undefined && old ? old.goal : 5, topic = x.topic === undefined && old ? old.topic : str_(x.topic).replace(/[^a-z]/g, '').slice(0, 20), day = hour(x.day), remind = hour(x.remind);
+  const all = wordPlans_(), old = all.who[auth.sid.toUpperCase()], goal = x.goal === undefined && old ? old.goal : wordGoal_(x.goal), topic = x.topic === undefined && old ? old.topic : str_(x.topic).replace(/[^a-z0-9]/g, '').slice(0, 20), day = hour(x.day), remind = hour(x.remind);
   if (x.off) {                                            // signing out, or both reminders switched off: only the student's own phone
     const had = all.phone[str_(x.off)]; if (had && same_(had.sid, auth.sid)) add_('WordPlan', { SID: '-', At: Date.now(), Goal: '', Topic: '', Tz: '', Day: '', Remind: '', Endpoint: str_(x.off), P256: '-', Auth: '-' });
     return { ok: true };
