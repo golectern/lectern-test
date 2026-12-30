@@ -14,7 +14,7 @@
   const ICO = { words: '<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11M9 8h6"/>', quiz: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13l2 2 4-4"/>', tasks: '<path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/>', news: '<path d="M4 10v4h3l8 4V6L7 10zM18.5 9.5a4 4 0 0 1 0 5"/>', private: '<path d="M4 6h16v11H9l-5 4z"/>', live: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>', marks: '<path d="M5 20V10M12 20V4M19 20v-7"/>', bell: '<path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/>', att: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4M16 3v4M8.5 13.5l2.5 2.5 4.5-5"/>' };
   const NAME = { quiz: 'Quizzes', tasks: 'Assignments', news: 'Announcements', private: 'Messages', live: 'Live class', words: 'Daily words', marks: 'Marks', att: 'Attendance', bell: 'Notifications' };
   const chip = (k) => '<span class="stu-chip k-' + k + '"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true">' + ICO[k] + '</svg></span>', pill = (s) => (s ? '<span class="pill ' + s[0] + '">' + s[1] + '</span>' : '');
-  const EMPTY = { notices: [], tasks: [], attendance: [] }; let failed = false;
+  const EMPTY = { notices: [], tasks: [], attendance: [], inbox: [] }; let failed = false;
   let view = get('lectern-stu-view') === 'tiles' ? 'tiles' : 'list', sec = '';
   const taskState = (t) => { const over = t.due && Date.now() > t.due; return t.returned ? ['ok', 'Returned'] : t.work ? ['info', 'Sent'] : over && !t.late ? ['bad', 'Closed'] : over ? ['warn', 'Late'] : ['warn', 'To do']; };
   const noteName = (n) => (n.answered ? 'Your teacher answered' : n.title || (n.one ? (n.read ? 'Private message' : 'New private message') : n.vanish && !n.read ? 'New message' : 'Announcement'));
@@ -32,11 +32,14 @@
   /** The course of one line: not needed when the student has only one, as it is already on top. */
   const of = (name) => { const l = courses(); if (l.length === 1 && l[0].name === name) return ''; const c = l.find((x) => x.name === name); return c ? short(c, 22) : name || ''; };
   const line = (...a) => a.filter(Boolean).join(' · ');
+  const chats = () => (K || EMPTY).inbox || [], chatName = (c) => (c.unread ? 'Your teacher answered' : c.on ? 'Write to your teacher' : 'Your messages to your teacher');
+  const chatCard = (c, i) => '<button type="button" class="card stu-card' + (c.unread ? ' stu-new' : '') + '" data-c="' + i + '"><header>' + (c.unread ? '<span class="dot" role="img" aria-label="New"></span>' : '') + '<h3>' + chatName(c) + '</h3></header><p class="muted">Only your teacher can see your messages.</p>' + (courses().length > 1 ? '<p class="own muted" dir="auto">' + esc(c.course) + '</p>' : '') + '</button>';
   function rows() {
     const out = [];
     H.quizzes().forEach((q, i) => out.push({ k: 'quiz', go: 'q' + i, own: q.title, sub: of(q.course), pill: QUIZ[q.state], todo: q.state === 'available' || q.state === 'in_progress', at: 0 }));
     (K || EMPTY).tasks.forEach((t, i) => { const s = taskState(t); out.push({ k: 'tasks', go: 't' + i, own: t.title, sub: line(t.due && !t.work && !t.returned && when(t.due), of(t.course)), pill: s, todo: s[0] === 'warn', at: t.due || 0 }); });
     (K || EMPTY).notices.forEach((n, i) => out.push({ k: n.one ? 'private' : 'news', go: 'n' + i, own: n.title && !n.answered ? n.title : '', name: noteName(n), sub: line(when(n.at), of(n.course)), pill: n.read ? null : ['info', 'New'], todo: !n.read, at: n.at }));
+    chats().forEach((c, i) => out.push({ k: 'private', go: 'c' + i, name: chatName(c), sub: line(c.unread && when(c.at), of(c.course)), pill: c.unread ? ['info', 'New'] : null, todo: c.unread, at: c.at, chat: true }));
     return out;
   }
   const row = (r) => '<button type="button" class="stu-row" data-go="' + r.go + '">' + chip(r.k) + '<span class="tx"><b' + (r.own ? ' class="own" dir="auto"' : '') + '>' + esc(r.own || r.name) + '</b>' + (r.sub ? '<small class="own muted" dir="auto">' + esc(r.sub) + '</small>' : '') + '</span>' + pill(r.pill) + '</button>';
@@ -45,8 +48,8 @@
     heading();
     const all = rows(), has = { marks: !!$('myMarks').innerHTML, att: (K || EMPTY).attendance.length > 0, words: !!window.LecternBank && !window.LecternTry }, extra = ['words', 'live', 'marks', 'att'].filter((k) => has[k] !== false);
     if (view === 'list') {
-      const todo = all.filter((r) => r.todo), rest = all.filter((r) => !r.todo);
-      $('cwAll').innerHTML = (todo.length ? group('To do now', todo) : !K || exitsNow().length ? '' : '<div class="card stu-calm"><p>You have nothing to do now.</p></div>') + group('Everything else', rest) + group('More', extra.map((k) => ({ k, go: k, name: NAME[k] })));
+      const todo = all.filter((r) => r.todo), rest = all.filter((r) => !r.todo && !r.chat), write = all.filter((r) => !r.todo && r.chat);
+      $('cwAll').innerHTML = (todo.length ? group('To do now', todo) : !K || exitsNow().length ? '' : '<div class="card stu-calm"><p>You have nothing to do now.</p></div>') + group('Everything else', rest) + group('More', write.concat(extra.map((k) => ({ k, go: k, name: NAME[k] }))));
     } else {
       $('cwAll').innerHTML = '<div class="stu-tiles">' + ['quiz', 'tasks', 'news', 'private'].concat(extra).map((k) => { const l = all.filter((r) => r.k === k), n = l.filter((r) => r.todo).length; return '<button type="button" class="card stu-tile" data-go="' + k + '">' + chip(k) + (n ? '<span class="stu-num">' + n + '</span>' : '') + '<b>' + NAME[k] + '</b><small class="muted">' + (extra.includes(k) ? 'Open' : n ? (k === 'news' || k === 'private' ? 'New' : 'To do') : l.length ? 'Up to date' : 'Nothing here yet.') + '</small></button>'; }).join('') + '</div>';
     }
@@ -66,7 +69,7 @@
   function go(k, b) {
     menu(false);
     if (NAME[k]) { if (!K && /^(tasks|news|private)$/.test(k)) return; sec = k; place(); scrollTo(0, 0); if (k === 'words') window.LecternWords.open(); return; }
-    const i = +k.slice(1); if (k[0] === 'n') openNote(K.notices[i], b); else if (k[0] === 't') openTask(K.tasks[i]);
+    const i = +k.slice(1); if (k[0] === 'n') openNote(K.notices[i], b); else if (k[0] === 'c') openChat(chats()[i], b); else if (k[0] === 't') openTask(K.tasks[i]);
     else { const q = $('quizList').querySelector('button[data-i="' + i + '"]'); if (q) q.click(); else go('quiz'); }
   }
   function place() {
@@ -99,15 +102,16 @@
     const c = K.checkin, unread = K.notices.filter((n) => !n.read), part = (one) => K.notices.filter((n) => n.one === one).map(noteCard).join('') || none;
     $('cwIn').innerHTML = !c ? '' : c.done ? '<div class="card stu-in"><h2>You are checked in</h2><p class="own muted" dir="auto">' + esc(c.course) + '</p></div>'
       : '<form class="card stu-in" id="inForm"><h2>Attendance is open</h2><p class="own muted" dir="auto">' + esc(c.course) + '</p>' + (c.code ? '<label for="inCode">Type the code on the class screen</label><input type="text" id="inCode" dir="ltr" inputmode="numeric" autocomplete="off" maxlength="4" required>' : '') + '<button class="btn" id="inGo">I am here</button><div class="err" id="inErr" role="alert"></div></form>';
-    $('cwNews').innerHTML = '<h2>Announcements</h2>' + part(false); $('cwPriv').innerHTML = '<h2>Messages</h2>' + part(true);
+    $('cwNews').innerHTML = '<h2>Announcements</h2>' + part(false); $('cwPriv').innerHTML = '<h2>Messages</h2>' + chats().map(chatCard).join('') + (chats().length && !K.notices.some((n) => n.one) ? '' : part(true));
     $('cwTasks').innerHTML = '<h2>Assignments</h2>' + (K.tasks.map((t, i) => { const s = taskState(t);
       return '<button type="button" class="card stu-card" data-t="' + i + '"><header><h3 class="own" dir="auto">' + esc(t.title) + '</h3>' + pill(s) + '</header><p class="own muted" dir="auto">' + esc(t.course) + '</p>' + (t.returned && t.mark !== null ? '<p><b class="own">' + t.mark + (t.outOf ? ' / ' + t.outOf : '') + '</b></p>' : t.due ? '<p class="muted">Send before <bdi class="own">' + when(t.due) + '</bdi></p>' : '') + '</button>'; }).join('') || none);
     $('cwAtt').innerHTML = '<h2>Attendance</h2>' + (K.attendance.map((a) => { const [held, p, l, ab, e] = a.v; return '<div class="card"><div class="own muted" dir="auto">' + esc(a.course) + '</div><div class="att-nums" style="margin-top:8px"><div><b>' + p + '</b><span class="muted">Present</span></div><div><b>' + l + '</b><span class="muted">Late</span></div><div><b>' + ab + '</b><span class="muted">Absent</span></div><div><b>' + e + '</b><span class="muted">Excused</span></div></div><p class="muted" style="margin-top:8px">Absent <bdi class="own">' + (held ? Math.round(ab / held * 1000) / 10 : 0) + '%</bdi> of <bdi class="own">' + held + '</bdi> classes</p></div>'; }).join('') || none);
     document.querySelectorAll('[data-n]').forEach((b) => { b.onclick = () => openNote(K.notices[+b.dataset.n], b); });
+    document.querySelectorAll('[data-c]').forEach((b) => { b.onclick = () => openChat(chats()[+b.dataset.c], b); });
     document.querySelectorAll('[data-t]').forEach((b) => { b.onclick = () => openTask(K.tasks[+b.dataset.t]); });
     if ($('inForm')) $('inForm').onsubmit = (e) => { e.preventDefault(); checkin($('inCode') ? $('inCode').value : ''); };
     drawMain(); place();
-    const n = unread.length + (c && !c.done ? 1 : 0) + exitsNow().filter((e) => e.state === 'open').length; try { if (navigator.setAppBadge) (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => {}); } catch (e) { /* no badges here */ }
+    const n = unread.length + chats().filter((x) => x.unread).length + (c && !c.done ? 1 : 0) + exitsNow().filter((e) => e.state === 'open').length; try { if (navigator.setAppBadge) (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => {}); } catch (e) { /* no badges here */ }
   }
   async function refresh() {
     const typed = $('inCode') && $('inCode').value, had = $('inCode') === document.activeElement;
@@ -196,6 +200,33 @@
     } catch (e) { if (b) b.disabled = false; if (H.token() === tk && !H.sessionError(e)) { H.toast(String(e)); refresh().catch(() => {}); } }
   }
 
+  // ---------- the student writes to the teacher: one conversation for each course ----------
+  let chat = null;                                     // the open conversation, so an answer can appear while it is on the screen
+  async function openChat(c, b) {
+    const tk = H.token(); if (b) b.disabled = true;
+    try {
+      const got = await H.call('studentChat', tk, c.id); if (b) b.disabled = false; if (H.token() !== tk) return;
+      let key = '', busy = false, count = -1;
+      const show = (m) => {
+        c.unread = false; c.on = m.on; $('cForm').hidden = !m.on; $('cShut').hidden = m.on; $('cNone').hidden = !!m.talk.length;
+        if (m.talk.length === count) return; count = m.talk.length; c.any = count > 0; $('nTalk').innerHTML = talkHtml(m.talk); const l = $('nTalk').lastElementChild; if (l) l.scrollIntoView({ block: 'center' });
+      };
+      $('v-note').innerHTML = '<div class="nt nt-chat"><header><div><h1>Write to your teacher</h1>' + (courses().length > 1 ? '<p class="own muted" dir="auto">' + esc(c.course) + '</p>' : '') + '</div><button type="button" class="btn ghost sm" id="nOk">Close</button></header><div class="nt-body"><p class="muted" id="cNone">Ask a question or tell your teacher something. Your teacher answers here.</p><div id="nTalk" aria-live="polite"></div></div>' +
+        '<p class="muted" id="cShut" hidden>Your teacher has closed messages from students.</p><form id="cForm" class="nt-form"><p class="muted">Only your teacher can see your messages.</p><div class="nt-send"><textarea id="cText" class="own" dir="auto" rows="2" maxlength="1500" aria-label="Write a message"></textarea><button class="btn" id="cSend">Send</button></div><div class="err" id="cErr" role="alert"></div></form></div>';
+      H.show('v-note'); show(got); $('nOk').focus({ preventScroll: true });
+      const me = chat = { async look() { if (busy) return; const m = await H.call('studentChat', tk, c.id); if (chat === me && H.token() === tk && !busy) show(m); } };
+      $('nOk').onclick = () => { chat = null; $('v-note').innerHTML = ''; H.show('v-home'); draw(); };
+      $('cText').oninput = () => { key = ''; };
+      $('cForm').onsubmit = async (e) => {
+        e.preventDefault(); const s = $('cSend'), t = $('cText'); if (busy) return; if (!t.value.trim()) { t.focus(); return; }
+        busy = s.disabled = t.readOnly = true; $('cErr').textContent = ''; key = key || Math.random().toString(36).slice(2) + Date.now().toString(36);
+        try { const m = await H.call('studentSendChat', H.token(), c.id, { text: t.value, key }); key = ''; if (chat === me) { t.value = ''; show(m); } }
+        catch (x) { if (!H.sessionError(x) && chat === me) $('cErr').textContent = x; }
+        busy = s.disabled = t.readOnly = false;
+      };
+    } catch (e) { if (b) b.disabled = false; if (H.token() === tk && !H.sessionError(e)) { H.toast(String(e)); refresh().catch(() => {}); } }
+  }
+
   // ---------- one assignment ----------
   const draftKey = (t) => 'lx_w_' + H.sid() + '_' + t.id;   // each student has their own draft, also on a shared phone
   function openTask(t) {
@@ -270,6 +301,7 @@
   /** While the home page is open, ask from time to time whether something is new. */
   async function look() {
     clearTimeout(timer); timer = setTimeout(look, 40000);
+    if (chat && H.token() && !document.hidden) { const tk = H.token(); try { await chat.look(); } catch (e) { if (H.token() === tk) H.sessionError(e); } return; }
     if (!H || !H.token() || document.hidden || $('v-home').classList.contains('hidden') || !$('overlay').classList.contains('hidden')) return;
     const tk = H.token(); flush();
     try { const s = await H.call('studentPing', tk); if (H.token() === tk && (s !== stamp || (K && ((K.checkin && K.checkin.until < Date.now()) || (K.live && K.live.end < Date.now()) || (K.exits || []).some((e) => e.end < Date.now()))))) await refresh(); } catch (e) { if (H.token() === tk) H.sessionError(e); }
@@ -290,6 +322,6 @@
       if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('message', (e) => { if (e.data && e.data.lectern === 'words') openWords(); if (e.data && e.data.lectern === 'new' && H.token() && !$('v-home').classList.contains('hidden') && $('overlay').classList.contains('hidden')) H.reload(); }); document.querySelectorAll('[data-view]').forEach((b) => { b.onclick = () => { view = b.dataset.view; put('lectern-stu-view', view); drawMain(); }; }); $('cwBack').onclick = () => { if (sec === 'words') { window.LecternWords.stop(); window.LecternWords.send(); } sec = ''; draw(); scrollTo(0, 0); }; },
     redraw() { drawMain(); place(); },
     async home() { failed = false; P.keep(H.call, H.token(), H.sid()).then((now) => { if (now && K) { drawMain(); bell(); } }); const tk = H.token(); try { await refresh(); if (wantWords) { wantWords = false; go('words'); } } catch (e) { if (H.token() !== tk) return; if (!H.sessionError(e) && !K) { failed = true; drawMain(); } } clearTimeout(timer); timer = setTimeout(look, 40000); },
-    clear() { menu(false); quiet(); window.LecternWords.clear(); K = null; tickets = {}; thanks = {}; exitLook = ''; exitBusy = false; exitRun++; task = null; files = []; busy = false; if ($('cwAsk')) $('cwAsk').remove(); sec = ''; place(); code = ''; clearTimeout(timer); ['cwLive', 'cwBell', 'cwIn', 'cwExit', 'cwAll', 'cwNews', 'cwPriv', 'cwTasks', 'cwAtt', 'v-note', 'v-task'].forEach((i) => { $(i).innerHTML = ''; }); try { if (navigator.clearAppBadge) navigator.clearAppBadge().catch(() => {}); } catch (e) { /* no badges here */ } },
+    clear() { chat = null; menu(false); quiet(); window.LecternWords.clear(); K = null; tickets = {}; thanks = {}; exitLook = ''; exitBusy = false; exitRun++; task = null; files = []; busy = false; if ($('cwAsk')) $('cwAsk').remove(); sec = ''; place(); code = ''; clearTimeout(timer); ['cwLive', 'cwBell', 'cwIn', 'cwExit', 'cwAll', 'cwNews', 'cwPriv', 'cwTasks', 'cwAtt', 'v-note', 'v-task'].forEach((i) => { $(i).innerHTML = ''; }); try { if (navigator.clearAppBadge) navigator.clearAppBadge().catch(() => {}); } catch (e) { /* no badges here */ } },
   };
 })();

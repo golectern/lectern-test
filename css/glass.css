@@ -779,3 +779,6 @@ body:not(.embed) > .top { max-width: 1240px; }
 /* keep me signed in (teacher) */
 label.stayme { display: flex !important; align-items: flex-start; gap: 10px; margin: 14px 0; font-weight: 600; font-size: .95rem; cursor: pointer; } label.stayme input[type=checkbox] { width: 22px !important; min-width: 22px; height: 22px; min-height: 0; padding: 0; margin: 0; flex: none; accent-color: #7c3aed; } label.stayme span { flex: 1; min-width: 0; } .stayme small { display: block; font-weight: 400; color: var(--muted); font-size: .85rem; }
 .stays { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 8px; } .stays li { display: grid; gap: 2px; }
+
+/* home page: students have written */
+.tile.hot { border-color: var(--acc) !important; } .tile.hot span.small { color: var(--ink) !important; font-weight: 650; }

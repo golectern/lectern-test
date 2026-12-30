@@ -4,7 +4,7 @@
   'use strict';
   const server = /^https:\/\/script\.google\.com\/|^http:\/\/(127\.0\.0\.1|localhost)[:/]/.test((window.LECTERN || {}).server || '') ? window.LECTERN.server : '';
   // Safe to send again if the connection fails: repeating them changes nothing
-  const REPEAT = /^(student\w+|startQuiz|saveAnswers|submitQuiz|teacher(Login|Quizzes|Board|Detail|QuizInfo|Questions|Lesson|Note|Bank|Roster|Courses|ClassList|MarksInfo|Analysis|AiPack|Gradebook|MarksExcel|Export|Template|Slips|Notices|NoticeReads|NoticeTalk|DeleteTalk|SetLive|Tasks|TaskWork|TaskFile|CheckinStatus|StopCheckin|OpenExit|CloseExit|Exits|ExitAnswers|Comments|SaveComments|Care|SaveWords|WordSets|WordReport|DailyWords|Stay|Resume|StayOff|Stays|StayClear|ShareAttendance|SaveTaskMarks))$/;
+  const REPEAT = /^(student\w+|startQuiz|saveAnswers|submitQuiz|teacher(Login|Inbox|InboxNew|SetInbox|Chat|SendChat|Quizzes|Board|Detail|QuizInfo|Questions|Lesson|Note|Bank|Roster|Courses|ClassList|MarksInfo|Analysis|AiPack|Gradebook|MarksExcel|Export|Template|Slips|Notices|NoticeReads|NoticeTalk|DeleteTalk|SetLive|Tasks|TaskWork|TaskFile|CheckinStatus|StopCheckin|OpenExit|CloseExit|Exits|ExitAnswers|Comments|SaveComments|Care|SaveWords|WordSets|WordReport|DailyWords|Stay|Resume|StayOff|Stays|StayClear|ShareAttendance|SaveTaskMarks))$/;
   const BUSY = 'The connection is busy or lost. Please try again.';
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 

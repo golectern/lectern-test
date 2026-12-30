@@ -106,6 +106,22 @@
     return xlsx = xlsx || new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'vendor/xlsx.full.min.js'; s.onload = () => ok(window.XLSX); s.onerror = () => { xlsx = null; no(new Error('The Excel part of the app could not be loaded.')); }; document.head.append(s); });
   }
 
+  // ---------- new messages from students, on the home page ----------
+  let mail = null, mailAt = 0;
+  /** Only when you are already signed in: the home page never asks for the password. */
+  async function newMail() {
+    const show = () => {
+      const t = $('#workTile'); if (!t || !mail) return; let seen = {}; try { seen = JSON.parse(localStorage.getItem('lectern-talk-seen')) || {}; } catch (e) { /* storage blocked */ }
+      const n = mail.filter((x) => x.at > (seen['dm:' + x.course + ':' + x.sid.toUpperCase()] || 0) && D.courses.some((c) => c.id.toUpperCase() === x.course)); if (!n.length) return;
+      const to = D.courses.find((c) => c.id.toUpperCase() === n[n.length - 1].course);
+      t.href = 'class.html#private'; t.classList.add('hot'); t.querySelector('span.small').textContent = plural(n.length, 'new message') + ' from students' + (D.courses.length > 1 ? ' · ' + to.name : '');
+      t.onclick = () => { try { localStorage.setItem('lectern-course', to.id); } catch (e) { /* storage blocked */ } };
+    };
+    show(); if (!window.LecternApi.online || Date.now() - mailAt < 60000) return;
+    try { if (!sessionStorage.getItem('lx_tt') && !window.LecternStay.on()) return; mailAt = Date.now(); mail = await window.LecternApi.call('teacherInboxNew', sessionStorage.getItem('lx_tt') || await window.LecternStay.resume()); if (view === 'home') show(); } catch (e) { /* the home page works without it */ }
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && view === 'home') newMail(); });
+
   // ---------- frame ----------
   function draw() {
     const f = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.k : null, c = course();
@@ -123,6 +139,7 @@
     document.title = VIEWS[view] + ' · Lectern';
     $('#main').innerHTML = !c && view !== 'set' ? empty('Add your first course to begin.', '<button class="btn pri" data-act="course-new">Add a course</button>') : SCREEN[view]();
     if (view === 'home' && window.LecternInstall) { document.querySelectorAll('#inst').forEach((x) => window.LecternInstall.mount(x)); }
+    if (view === 'home') newMail();
     if (projecting) { const p = $('[data-project]'); if (p) p.classList.add('project'); else projecting = false; }
     if (f) { const e = document.querySelector('[data-k="' + CSS.escape(f) + '"]'); if (e) e.focus({ preventScroll: true }); }
   }
@@ -148,7 +165,7 @@
         '<a class="tile" href="live/index.html">' + ic('live') + '<b>Slides and live</b><span class="small muted">Present, phone remote, live quizzes</span></a>' +
         '<a class="tile" href="activities.html">' + ic('acts') + '<b>Activities</b><span class="small muted">Riddles, rebus puzzles and games</span></a>' +
         '<a class="tile" href="exams.html">' + ic('exams') + '<b>Quizzes and exams</b><span class="small muted">Write, open, mark and release</span></a>' +
-        '<a class="tile" href="class.html">' + ic('work') + '<b>Work and messages</b><span class="small muted">Assignments, messages, exit tickets, who needs help</span></a></div></section></div>';
+        '<a class="tile" id="workTile" href="class.html">' + ic('work') + '<b>Work and messages</b><span class="small muted">Assignments, messages, exit tickets, who needs help</span></a></div></section></div>';
     },
 
     att() {

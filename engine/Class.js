@@ -168,9 +168,9 @@ function teacherDeleteNotice(token, id) {
 function replies_(v, one) { v = str_(v); return one ? (v ? 'private' : '') : /^(private|class|both)$/.test(v) ? v : ''; }
 /** For one student: when each message was first and last opened, and when the teacher last answered in private. */
 function seen_(sid) {
-  const o = {}, at = function (id) { return o[id] = o[id] || { first: 0, last: 0, answer: 0 }; };
+  const o = {}, at = function (id) { return o[id] = o[id] || { first: 0, last: 0, answer: 0, talk: 0 }; };
   tb_('NoticeReads').rows.forEach(function (r) { if (same_(r.SID, sid)) { const x = at(str_(r.ID)), t = time_(r.At); x.first = x.first ? Math.min(x.first, t) : t; x.last = Math.max(x.last, t); } });
-  tb_('NoticeTalk').rows.forEach(function (r) { if (same_(r.SID, sid) && str_(r.By) === 'teacher' && str_(r.Kind) === 'private') { const x = at(str_(r.ID)); x.answer = Math.max(x.answer, time_(r.At)); } });
+  tb_('NoticeTalk').rows.forEach(function (r) { if (same_(r.SID, sid) && str_(r.Kind) === 'private') { const x = at(str_(r.ID)); x.talk = Math.max(x.talk, time_(r.At)); if (str_(r.By) === 'teacher') x.answer = Math.max(x.answer, time_(r.At)); } });
   return o;
 }
 /** A message that disappears comes back only when the teacher has answered since it was last opened. */
@@ -179,8 +179,8 @@ function gone_(n, x, grace) {
   return !!x.last && x.answer <= x.last && ((v === 'read' && now >= x.last + grace) || (v === 'day' && now > x.last + 864e5));
 }
 /** What this student may see now. Private and disappearing messages come without their text until they are opened. */
-function noticesFor_(auth, places) {
-  const mine = seen_(auth.sid), now = Date.now();
+function noticesFor_(auth, places, mine) {
+  const now = Date.now();
   return tb_('Notices').rows.map(function (n) {
     const p = placeFor_(places, n), one = str_(n.Kind) === 'one', x = mine[str_(n.ID)] || { first: 0, last: 0, answer: 0 }, until = time_(n.Until), v = str_(n.Vanish);
     if (!p || (one && !same_(n.SID, auth.sid)) || (until && now > until) || waiting_(n) || gone_(n, x, 0)) return null;
@@ -254,6 +254,91 @@ function teacherDeleteTalk(token, cid) {
     const T = tb_('NoticeTalk'), r = T.rows.find(function (x) { return str_(cid) && str_(x.CID) === str_(cid); }); if (r) T.sheet.deleteRow(r._row);
     stamp_(); return { ok: true };
   });
+}
+
+// ── Messages that students write to the teacher: one conversation for each student in each course ──
+// Kept in NoticeTalk under the ID "dm:COURSE". The teacher opens and closes this for each course.
+function dm_(course) { return 'dm:' + str_(course).toUpperCase(); }
+function inbox_() { return parse_(PropertiesService.getScriptProperties().getProperty('cw:inbox'), []); }
+function chat_(course, sid) {
+  const id = dm_(course);
+  return tb_('NoticeTalk').rows.filter(function (r) { return str_(r.ID) === id && same_(r.SID, sid); }).sort(function (a, b) { return time_(a.At) - time_(b.At); });
+}
+function teacherInbox(token, course) {
+  teacherAuth_(token);
+  const id = dm_(course), who = {}, by = {}; people_(str_(course).toUpperCase(), 'ALL').forEach(function (p) { who[p.sid.toUpperCase()] = p; });
+  tb_('NoticeTalk').rows.forEach(function (r) { if (str_(r.ID) === id) { const k = str_(r.SID).toUpperCase(); (by[k] = by[k] || []).push(r); } });
+  return { on: inbox_().indexOf(str_(course).toUpperCase()) > -1, chats: Object.keys(by).map(function (k) {
+    const l = by[k].sort(function (a, b) { return time_(a.At) - time_(b.At); }), z = l[l.length - 1], p = who[k];
+    return { sid: str_(z.SID), name: p ? p.name : str_(z.SID), group: p ? p.group : '', left: !p, at: time_(z.At), by: str_(z.By), text: plain_(z.Text).slice(0, 200), count: l.length,
+      said: l.filter(function (r) { return str_(r.By) === 'student'; }).map(function (r) { return time_(r.At); }).slice(-300) };
+  }).sort(function (a, b) { return b.at - a.at; }) };
+}
+function teacherSetInbox(token, course, on) {
+  teacherAuth_(token); const c = str_(course).toUpperCase(); if (!c) throw new Error('Choose a course first.');
+  return withLock_(function () {
+    if (on) ['NoticeReads', 'NoticeTalk'].forEach(function (n) { tb_(n, true); });
+    PropertiesService.getScriptProperties().setProperty('cw:inbox', JSON.stringify(inbox_().filter(function (x) { return x !== c; }).concat(on ? [c] : [])));
+    stamp_(); return { ok: true, on: !!on };
+  });
+}
+/** When students last wrote, for the number on the teacher's home page. */
+function teacherInboxNew(token) {
+  teacherAuth_(token); const o = [];
+  tb_('NoticeTalk').rows.forEach(function (r) { const id = str_(r.ID); if (id.indexOf('dm:') === 0 && str_(r.By) === 'student') o.push({ course: id.slice(3), sid: str_(r.SID), at: time_(r.At) }); });
+  return o.slice(-1000);
+}
+function teacherChat(token, course, sid) {
+  teacherAuth_(token);
+  return chat_(course, sid).map(function (r) { return { cid: str_(r.CID), by: str_(r.By), at: time_(r.At), text: plain_(r.Text) }; });
+}
+/** x.key: the same answer, sent again after a lost connection, is kept once. */
+function teacherSendChat(token, course, sid, x) {
+  teacherAuth_(token); x = x || {}; const c = str_(course).toUpperCase(), text = long_(x.text, 1500), k = 'tc:' + str_(x.key).slice(0, 40); if (!text) throw new Error('Write something first.');
+  const p = people_(c, 'ALL').find(function (y) { return same_(y.sid, sid); }); if (!p) throw new Error('This student is no longer in this course.');
+  return withLock_(function () {
+    if (x.key && cache_().get(k)) return { ok: true, again: true };
+    ['NoticeReads', 'NoticeTalk'].forEach(function (n) { tb_(n, true); });
+    add_('NoticeTalk', { ID: dm_(c), SID: p.sid, At: Date.now(), Kind: 'private', By: 'teacher', Text: text, CID: id_() });
+    if (x.key) cache_().put(k, '1', 3600);
+    stamp_(); return { ok: true };
+  });
+}
+function teacherDeleteChat(token, course, sid) {
+  teacherAuth_(token);
+  return withLock_(function () {
+    const T = tb_('NoticeTalk'); chat_(course, sid).map(function (r) { return r._row; }).sort(function (a, b) { return b - a; }).forEach(function (n) { T.sheet.deleteRow(n); });
+    stamp_(); return { ok: true };
+  });
+}
+/** For the student's home page: where they can write, and where an answer waits. Never the text itself. */
+function inboxFor_(places, mine) {
+  const on = inbox_(), done = {};
+  return places.filter(function (p) { return !done[p.course] && (done[p.course] = true); }).map(function (p) {
+    const x = mine[dm_(p.course)]; return { id: p.course, course: p.name, on: on.indexOf(p.course) > -1, any: !!x && x.talk > 0, unread: !!x && x.answer > x.last, at: x ? x.talk : 0 };
+  }).filter(function (c) { return c.on || c.any; });
+}
+/** The conversation as this student sees it. What they have seen is remembered, so the answer is no longer new. */
+function chatOut_(auth, course) {
+  const l = chat_(course, auth.sid), id = dm_(course), last = l.reduce(function (m, r) { return str_(r.By) === 'teacher' ? Math.max(m, time_(r.At)) : m; }, 0);
+  if (last && last > (seen_(auth.sid)[id] || { last: 0 }).last) add_('NoticeReads', { ID: id, SID: auth.sid, At: Date.now() });
+  return { on: inbox_().indexOf(str_(course).toUpperCase()) > -1, talk: l.slice(-200).map(function (r) { const t = str_(r.By) === 'teacher'; return { who: t ? 'teacher' : 'me', name: '', kind: 'private', at: time_(r.At), text: plain_(r.Text) }; }) };
+}
+function myPlace_(auth, course) { const p = places_(auth).find(function (x) { return same_(x.course, course); }); if (!p) throw new Error('This course is no longer on your list.'); return p.course; }
+function studentChat(token, course) {
+  const auth = studentAuth_(token); return chatOut_(auth, myPlace_(auth, course));
+}
+function studentSendChat(token, course, x) {
+  const auth = studentAuth_(token), c = cache_(), to = myPlace_(auth, course), me = auth.sid.toUpperCase(); x = x || {};
+  const text = long_(x.text, 1500), key = 'tk:' + me + ':' + str_(x.key).slice(0, 40);
+  if (!(x.key && c.get(key))) {
+    if (inbox_().indexOf(to) < 0) throw new Error('Your teacher has closed messages from students.');
+    if (!text) throw new Error('Write something first.');
+    const count = Number(c.get('tn:' + me) || 0); if (count >= 20) throw new Error('Please wait a few minutes before you write again.');
+    add_('NoticeTalk', { ID: dm_(to), SID: auth.sid, At: Date.now(), Kind: 'private', By: 'student', Text: text, CID: id_() });
+    c.put('tn:' + me, String(count + 1), 600); if (x.key) c.put(key, '1', 3600);
+  }
+  return chatOut_(auth, to);
 }
 
 // ── Assignments ──
@@ -733,7 +818,7 @@ function liveFor_(places) { const l = live_(), p = l && placeFor_(places, { Cour
 // ── The student's home page ──
 function studentPing(token) { studentAuth_(token); return stampNow_(); }
 function studentClass(token) {
-  const auth = studentAuth_(token), places = places_(auth), p = PropertiesService.getScriptProperties();
-  return { stamp: stampNow_(), courses: places.map(function (x) { return { id: x.course, name: x.name }; }), notices: noticesFor_(auth, places), tasks: tasksFor_(auth, places), checkin: checkinFor_(auth, places), live: liveFor_(places), exits: exitsFor_(auth, places), words: wordsFor_(places),
+  const auth = studentAuth_(token), places = places_(auth), p = PropertiesService.getScriptProperties(), mine = seen_(auth.sid);
+  return { stamp: stampNow_(), courses: places.map(function (x) { return { id: x.course, name: x.name }; }), notices: noticesFor_(auth, places, mine), inbox: inboxFor_(places, mine), tasks: tasksFor_(auth, places), checkin: checkinFor_(auth, places), live: liveFor_(places), exits: exitsFor_(auth, places), words: wordsFor_(places),
     attendance: places.map(function (x) { const a = parse_(p.getProperty('cw:att:' + x.course), {})[auth.sid.toUpperCase()]; return a ? { course: x.name, v: a } : null; }).filter(Boolean) };
 }
