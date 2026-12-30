@@ -247,6 +247,7 @@
       if (how === 'next' && n > -1) markDlg(n); else { closeDlg(); toast(how === 'back' ? (back ? 'Returned to ' + r.name : 'Taken back') : 'Saved'); }
     },
   };
+  let lastUrl = '';
   const theFile = (r, fid) => ask('teacherTaskFile', W.task.id, r.sid, fid);
   const ACT = {
     menu() { $('#rail').classList.add('open'); $('#shade').classList.add('open'); }, close: closeDlg, again: refresh,
@@ -283,7 +284,7 @@
     'crit-add'() { critRow('', 5); }, 'crit-del'(d, b) { b.closest('.critrow').remove(); critSum(); },
     async file(d) {
       const r = W.rows[at], f = await theFile(r, d.f), b = new Blob([bytes(f.b64)], { type: f.type || '' }), k = (f.type || '').split('/')[0], box = $('#look');
-      if (box && /^(image|audio|video)$/.test(k) && !/svg/.test(f.type)) { const u = URL.createObjectURL(b), e = document.createElement(k === 'image' ? 'img' : k); e.src = u; if (k !== 'image') e.controls = true; box.replaceChildren(e); const a = document.createElement('a'); a.href = u; a.download = r.sid + ' - ' + f.name; a.textContent = 'Download ' + f.name; a.className = 'btn sm'; box.append(a); } else save(r.sid + ' - ' + f.name, b);
+      if (box && /^(image|audio|video)$/.test(k) && !/svg/.test(f.type)) { if (lastUrl) URL.revokeObjectURL(lastUrl); const u = lastUrl = URL.createObjectURL(b), e = document.createElement(k === 'image' ? 'img' : k); e.src = u; if (k !== 'image') e.controls = true; box.replaceChildren(e); const a = document.createElement('a'); a.href = u; a.download = r.sid + ' - ' + f.name; a.textContent = 'Download ' + f.name; a.className = 'btn sm'; box.append(a); } else save(r.sid + ' - ' + f.name, b);
     },
     async zip() { const out = []; let n = 0; for (const r of W.rows) for (const f of r.work ? r.work.files : []) { toast('Getting file ' + ++n + '…'); const x = await theFile(r, f.fid); out.push({ name: (r.sid + ' ' + r.name).replace(/[\\/:*?"<>|]/g, ' ') + '/' + (out.length + 1) + ' ' + f.name, data: bytes(x.b64) }); } save(W.task.title.replace(/[\\/:*?"<>|]/g, ' ') + '.zip', window.LecternAttendance.zip(out), 'application/zip'); toast(plural(out.length, 'file') + ' downloaded'); },
     async 'return-all'() { const l = W.rows.filter((r) => (r.mark !== null || r.comment) && !r.returned); await ask('teacherSaveTaskMarks', W.task.id, l.map((r) => ({ sid: r.sid, mark: r.mark === null ? '' : r.mark, comment: r.comment })), true); l.forEach((r) => { r.returned = true; }); draw(); toast(plural(l.length, 'student') + ' can now see their mark'); },

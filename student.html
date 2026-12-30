@@ -171,7 +171,7 @@
     <input id="sid" type="text" autocomplete="off" autocapitalize="characters">
     <label class="fld" for="scode">Code</label>
     <input id="scode" type="password" autocomplete="off" inputmode="numeric">
-    <label class="keepme"><input type="checkbox" id="keepMe" checked><span>Keep me signed in on this phone</span></label>
+    <label class="keepme"><input type="checkbox" id="keepMe"><span>Keep me signed in on this phone</span></label>
     <button id="btnLogin" class="btn block">Sign in</button>
     <div id="loginErr" class="err"></div>
   </div>
@@ -402,7 +402,8 @@
   // the class code is never kept: not after the live class, not after signing out
   function forgetClass() { try { localStorage.removeItem('lectern-last-class'); } catch (e) {} Array.prototype.forEach.call(document.querySelectorAll('.jc'), function (i) { i.value = ''; }); }
 
-  // login / home
+  // login / home. On a computer, which may be a shared one, staying signed in is a choice
+  $('keepMe').checked = !window.LecternStay || window.LecternStay.phone();
   $('btnLogin').onclick = function () {
     var b = this; $('loginErr').textContent = ''; busy(b, true);
     call('studentLogin', $('sid').value, $('scode').value).then(function (r) {

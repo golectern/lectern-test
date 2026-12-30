@@ -56,6 +56,7 @@
   const phone = () => /iPhone|iPad|Android|Mobile/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform || ''));
   const device = () => { const u = navigator.userAgent, o = /iPhone/.test(u) ? 'iPhone' : /iPad/.test(u) || (/Mac/.test(u) && navigator.maxTouchPoints > 1) ? 'iPad' : /Android/.test(u) ? 'Android' : /Windows/.test(u) ? 'Windows' : /Mac/.test(u) ? 'Mac' : 'Device'; return o + ', ' + (/Edg/.test(u) ? 'Edge' : /SamsungBrowser/.test(u) ? 'Samsung Internet' : /Firefox|FxiOS/.test(u) ? 'Firefox' : /Chrome|CriOS/.test(u) ? 'Chrome' : 'Safari'); };
   window.LecternStay = {
+    phone,
     on: () => !!(server && get(KEY)), key: () => get(KEY) || '', resume,
     /** The choice under the password. On a phone it is ticked at first; on a computer it may be a shared one in a classroom. */
     box: () => '<label class="stayme"><input type="checkbox" data-stay' + ((get(WANT) || (phone() ? '1' : '0')) === '1' ? ' checked' : '') + '><span>Keep me signed in on this device<small>Not on a shared classroom computer</small></span></label>',

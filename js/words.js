@@ -39,9 +39,9 @@
   }
   /** The everyday words and the idioms are fetched when Daily words opens for the first time. */
   const part = (n) => new Promise((ok, no) => { const e = document.createElement('script'); e.src = 'js/words-' + n + '.js'; e.onload = ok; e.onerror = () => { e.remove(); no(new Error()); }; document.head.append(e); });
-  let parts = null; const full = () => (parts = parts || Promise.all([part('common'), part('idioms')]).catch((e) => { parts = null; throw e; }));
+  let parts = null; const full = () => (parts = parts || Promise.all([part('common'), part('idioms')]).then(() => { full.done = true; }).catch((e) => { parts = null; throw e; }));
   async function open() {
-    const me = H.token(); now = null; D = null; if (!parts || B.sets.length < 60) { list(true); try { await full(); } catch (e) { if (H.token() === me) list(false, 'The connection is busy or lost. Please try again.'); return; } if (H.token() !== me || now) return; }
+    const me = H.token(); now = null; D = null; if (!parts || !full.done) { list(true); try { await full(); } catch (e) { if (H.token() === me) list(false, 'The connection is busy or lost. Please try again.'); return; } if (H.token() !== me || now) return; }
     const old = get(box()); if (old) take(old); list(!old);
     await send(); if (H.token() !== me) return;
     const n = asked;
@@ -118,8 +118,8 @@
   }
   function start(s) {
     const old = mix(due(s)).sort((a, b) => s.state[a.i].b - s.state[b.i].b).slice(0, SIZE), add = (s === D.bank ? nextNew() : fresh(s)).slice(0, Math.min(NEW, SIZE - old.length));
-    const steps = mix(old).map((w) => ({ w, ask: true })); add.forEach((w) => steps.push({ w, ask: false })); mix(add).forEach((w) => steps.push({ w, ask: true }));
-    now = { s, steps, at: 0, right: [], wrong: [], key: Math.random().toString(36).slice(2) + Date.now().toString(36), total: steps.length }; step();
+    const steps = mix(old).map((w) => ({ w, ask: true })); add.forEach((w) => steps.push({ w, ask: false })); mix(add).forEach((w) => steps.push({ w, ask: true, type: 'pick' })); mix(add).forEach((w) => steps.push({ w, ask: true, type: 'gap' }));
+    now = { s, steps, at: 0, right: [], wrong: [], salt: Math.floor(Math.random() * 60), key: Math.random().toString(36).slice(2) + Date.now().toString(36), total: steps.length }; step();
   }
   /** Saved after every word, so nothing is lost if the phone closes Lectern. */
   function save() { if (!now.right.length && !now.wrong.length) return; const l = queue().filter((q) => q.key !== now.key); l.push({ id: now.s.id, key: now.key, right: now.right, wrong: now.wrong, at: Date.now() }); keep(l); }
@@ -128,35 +128,101 @@
   }
   const about = (w, short) => (w.k ? '<p class="own muted" dir="ltr">' + (w.p ? '/' + esc(w.p) + '/ ' : '') + B.KIND[w.k] + '</p>' : '') + (short ? '' : '<p class="own" dir="auto">' + esc(w.m) + '</p>') + (w.x ? '<p class="own muted" dir="auto">' + esc(w.x) + '</p>' : '') + (w.c ? '<div><b>' + (w.k === 'idiom' ? 'When to use it' : 'Often used with') + '</b><p class="own" dir="ltr">' + esc(w.c) + '</p></div>' : '') + (w.f ? '<div><b>Word family</b><p class="own" dir="ltr">' + esc(w.f) + '</p></div>' : '');
   const card = (w) => '<div class="wh"><h3 class="own" dir="auto">' + esc(w.w) + '</h3>' + V.btn(w.w, w.k ? w.i : 0) + '</div>' + about(w);
+  const safe = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), LINE = '_____';
   /** The example with the word taken out, if the word is in it. */
-  const gap = (w) => { if (!w.x) return ''; const r = new RegExp('(^|[^\\p{L}])' + w.w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?=$|[^\\p{L}])', 'iu'); return r.test(w.x) ? '<p class="own muted" dir="auto">' + esc(w.x.replace(r, '$1_____')) + '</p>' : ''; };
+  const cut = (text, word) => { const x = new RegExp('(^|[^\\p{L}])' + safe(word) + '(?=$|[^\\p{L}])', 'iu'); return x.test(text) ? text.replace(x, '$1' + LINE) : ''; };
+  const gap = (w) => { const g = w.x && cut(w.x, w.w); return g ? '<p class="own' + (now && now.big ? ' gapt' : ' muted') + '" dir="auto">' + esc(g) + '</p>' : ''; };
   const like = (x, w) => { const a = B.set(x.t), b = B.set(w.t); return x.k === w.k && a.group === b.group && a.level === b.level; };
   /** Two meanings that share an important word could both be right, so they are never answers to the same question. */
   const SMALL = /^(a|an|the|to|of|in|on|or|and|for|with|that|from|very|not|you|your|is|are|be|it|at|by|as|do|does|something|someone|somebody|person|thing|things|people|used|make|have|has|when|which|who|where|what|more|than|part|one|because|about|get|into|up|out|than|so|can|place|way)$/, big = (s) => plain(s).split(/[^\p{L}]+/u).filter((x) => x.length > 2 && !SMALL.test(x)).map((x) => x.slice(0, 5));
-  const near = (x, w) => { const m = big(w.m); return big(x.m).concat(big(x.w)).some((y) => m.includes(y)) || big(x.m).some((y) => big(w.w).includes(y)); };
+  const near = (x, w) => { const m = big(w.m); return big(x.m).concat(big(x.w)).some((y) => m.includes(y)) || big(x.m).some((y) => big(w.w).includes(y)) || !!(w.k && (B.twins[w.i] || []).includes(x.i)); };
   /** A little help for typing: the first letter and the number of letters. */
-  const hint = (w) => '<p class="own muted hintw" dir="ltr" aria-label="' + esc(w.w.split(' ').map((p) => p[0] + ', ' + p.length + ' letters').join('; ')) + '">' + esc(w.w.split(' ').map((p) => p[0] + p.slice(1).replace(/\p{L}/gu, ' _')).join('   ')) + '</p>';
+  const hint = (t) => '<p class="own muted hintw" dir="ltr" aria-label="' + esc(t.split(' ').map((p) => p[0] + ', ' + p.length + ' letters').join('; ')) + '">' + esc(t.split(' ').map((p) => p[0] + p.slice(1).replace(/\p{L}/gu, ' _')).join('   ')) + '</p>';
+
+  // ---------- the questions: they get harder as a word is known better ----------
+  /** The word of an idiom that the student has to know: the last important one. */
+  function key(w) { const l = w.w.split(' '), ok = l.filter((x) => !SMALL.test(plain(x)) && !/^(someone's|there's|it's|don't|wasn't)$/i.test(plain(x))), k = (ok.length ? ok : l).pop(), i = l.lastIndexOf(k), c = k.replace(/[^\p{L}'-]/gu, ''); return { word: c, line: l.map((x, j) => (j === i ? x.replace(c, LINE) : x)).join(' ') }; }
+  /** The words of an example that is short enough to put in order. */
+  function parts4(w) { const l = (w.x || '').trim().split(/\s+/); return l.length > 3 && l.length < 10 && !/["“”]|[.!?…]\s/.test(w.x) && new Set(l.map(plain)).size > 3 ? l : null; }
+  const pairs = (w) => { if (!w.k || !w.c || w.k === 'idiom') return ''; const l = w.c.split(',').map((x) => cut(x.trim(), w.w)).filter(Boolean); return l.length > 1 ? l.join(' · ') : ''; };
+  const spoken = (w) => /^[a-z][a-z' -]*$/i.test(w.w) && w.w.split(' ').length < 4 && (w.k || 'speechSynthesis' in window);
+  /** After 0 to 5 good answers: which questions suit this word? One of them is taken, so practice does not always look the same. */
+  const PLAN = { word: [['mean', 'pick'], ['gap', 'order'], ['hear'], ['free', 'order'], ['pair', 'hear'], ['free']], idiom: [['mean', 'pick'], ['fit'], ['gap'], ['order', 'gap'], ['fit', 'full'], ['full']] };
+  function kind(t) {
+    const w = t.w, idiom = w.k === 'idiom', st = now.s.state[w.i], can = { order: () => parts4(w), hear: () => spoken(w) && !now.quiet, pair: () => pairs(w), fit: () => w.s, mean: () => w.m }, l = t.type ? [t.type] : PLAN[idiom ? 'idiom' : 'word'][st ? st.b : 0].filter((k) => !can[k] || can[k]());
+    return l.length ? l[(w.i + now.salt) % l.length] : 'gap';
+  }
+  /** Other words that are clearly wrong here. */
+  const wrongs = (w, far) => mix(now.s.words.filter((x) => x.i !== w.i && (!w.k || (like(x, w) && !near(x, w) && (!far || x.t !== w.t))) && plain(x.w) !== plain(w.w) && plain(x.m) !== plain(w.m))).slice(0, 3);
+  // ---------- checking what was typed ----------
+  /** British and American spelling are both right. */
+  const spell = (s) => plain(s).replace(/-/g, ' ').replace(/\bper cent\b/g, 'percent').split(' ').map((x) => (x.length < 5 ? x : x.replace(/is(e|es|ed|er|ers|ing|ation|ations)$/, 'iz$1').replace(/ys(e|es|ed|er|ing)$/, 'yz$1').replace(/(.{2})our(s|ed|ing|ful|ite|ites|able|hood|ly)?$/, '$1or$2').replace(/([bt])re(s?)$/, '$1er$2').replace(/ll(ed|ing|er|ers)$/, 'l$1').replace(/ence$/, 'ense').replace(/ogue(s?)$/, 'og$1').replace(/^programme/, 'program').replace(/ement$/, 'ment'))).join(' ');
+  /** In an idiom “my”, “his” and “someone’s” are as good as “your”, and a first “a”, “the”, “be” or “to” may be missing. */
+  const loose = (s) => spell(s).replace(/\b(my|your|his|her|its|our|their|one's|someone's|somebody's|me|him|us|them|someone|somebody|sb)\b/g, '*').replace(/^(to )?(be )?(a |an |the )?/, '');
+  /** How many letters are wrong, missing, extra or changed round. */
+  function steps(a, b) { const d = [[]]; for (let i = 0; i <= a.length; i++) { d[i] = [i]; for (let j = 1; j <= b.length; j++) d[i][j] = !i ? j : Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] !== b[j - 1]), i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1] ? d[i - 2][j - 2] + 1 : 99); } return d[a.length][b.length]; }
+  /** 'yes', 'near' (a small slip, or another form of the word) or 'no'. */
+  function judge(typed, want, idiom) {
+    const f = idiom ? loose : spell, a = f(typed), b = f(want); if (a === b) return 'yes';
+    const same = plain(typed), other = B && B.find(same), n = b.length;
+    if (n > 3 && a.length > 3 && a.slice(0, Math.max(4, n - 2)) === b.slice(0, Math.max(4, n - 2)) && Math.abs(a.length - n) < 4) return 'near';
+    return !other && n > 4 && steps(a, b) <= (n > 9 ? 2 : 1) ? 'near' : 'no';
+  }
+
   function next() { now.at++; step(); }
+  const say = (text) => '<p class="muted">' + text + '</p>', meaning = (w, small) => '<p class="' + (small ? 'own' : 'ask own') + '" dir="auto">' + esc(w.m) + '</p>', kindOf = (w) => (w.k ? '<p class="own muted" dir="ltr">' + B.KIND[w.k] + '</p>' : '');
   function step() {
     const t = now.steps[now.at]; if (!t) return end(); const w = t.w;
-    if (!t.ask) { page('<p class="muted">New word</p>' + card(w) + '<button type="button" class="btn" id="wdNext">Next</button>'); $('wdNext').onclick = next; $('wdNext').focus({ preventScroll: true }); return; }
-    const st = now.s.state[w.i], others = mix(now.s.words.filter((x) => x.i !== w.i && (!w.k || (like(x, w) && !near(x, w))) && plain(x.w) !== plain(w.w) && plain(x.m) !== plain(w.m))).slice(0, 3), type = w.k !== 'idiom' && ((st && st.b >= 2) || !others.length);
-    if (type) {
-      page('<p class="muted">Type the word</p><p class="ask own" dir="auto">' + esc(w.m) + '</p>' + gap(w) + hint(w) + '<form class="wd" id="wdForm"><input type="text" id="wdIn" class="own" dir="auto" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="100" aria-label="Type the word"><button class="btn">Check</button></form>');
-      $('wdForm').onsubmit = (e) => { e.preventDefault(); const v = $('wdIn').value; if (!v.trim()) { $('wdIn').focus(); return; } mark(t, plain(v) === plain(w.w)); }; $('wdIn').focus({ preventScroll: true });
-    } else {
-      const l = mix(others.concat([w]));
-      page('<p class="muted">Which word is it?</p><p class="ask own" dir="auto">' + esc(w.m) + '</p>' + gap(w) + '<div class="opts">' + l.map((x, i) => '<button type="button" class="btn ghost" data-o="' + i + '"><span class="own" dir="auto">' + esc(x.w) + '</span></button>').join('') + '</div>');
-      $('cwWords').querySelectorAll('[data-o]').forEach((b) => { b.onclick = () => { $('cwWords').querySelectorAll('[data-o]').forEach((o) => { o.disabled = true; if (l[+o.dataset.o] === w) o.classList.add('yes'); }); const good = l[+b.dataset.o] === w; if (!good) b.classList.add('no'); mark(t, good); }; });
-    }
+    if (!t.ask) { page(say('New word') + card(w) + '<button type="button" class="btn" id="wdNext">Next</button>'); $('wdNext').onclick = next; $('wdNext').focus({ preventScroll: true }); return; }
+    t.tried = false; t.now = kind(t); const q = t.now; now.big = !/^(pick|mean)$/.test(q); if (/^(pick|mean|fit)$/.test(q)) choices(t, q); else if (q === 'order') order(t); else typing(t, q);
+    const c = $('cwWords').querySelector('.card'); if (c) { c.dataset.q = t.now; c.dataset.i = w.i; }
   }
-  function mark(t, good) {
+  /** Four answers to choose from. */
+  function choices(t, q) {
+    const w = t.w, o = wrongs(w, q === 'fit'); if (o.length < (now.s.words.length > 3 ? 2 : 1)) return typing(t, (t.now = 'gap')); const l = mix(o.concat([w]));
+    page((q === 'fit' ? say('Which idiom fits?') + '<p class="ask own" dir="auto">' + esc(w.s) + '</p>' : q === 'mean' ? say('What does it mean?') + '<div class="wh"><h3 class="own" dir="auto">' + esc(w.w) + '</h3>' + V.btn(w.w, w.k ? w.i : 0) + '</div>' + kindOf(w) : say('Which word is it?') + meaning(w) + gap(w)) +
+      '<div class="opts">' + l.map((x, i) => '<button type="button" class="btn ghost" data-o="' + i + '"><span class="own" dir="auto">' + esc(q === 'mean' ? x.m : x.w) + '</span></button>').join('') + '</div>');
+    $('cwWords').querySelectorAll('[data-o]').forEach((b) => { b.onclick = () => { $('cwWords').querySelectorAll('[data-o]').forEach((e) => { e.disabled = true; if (l[+e.dataset.o] === w) e.classList.add('yes'); }); const good = l[+b.dataset.o] === w; if (!good) b.classList.add('no'); mark(t, good); }; });
+  }
+  /** The student writes the word: in a sentence, after listening, with other words, or without any help. */
+  function typing(t, q) {
+    const w = t.w, idiom = w.k === 'idiom', k = idiom && q !== 'full' ? key(w) : null, want = k ? k.word : w.w, help = q !== 'free', hear = q === 'hear', g = k ? '<p class="ask own" dir="ltr">' + esc(k.line) + '</p>' : gap(w);
+    const top = hear ? say('Listen and type the word') + '<div class="wh hearw">' + V.btn(w.w, w.k ? w.i : 0, 'Listen') + '<button type="button" class="btn ghost sm" id="wdSlow">Play slowly</button></div>' + meaning(w, true)
+      : q === 'pair' ? say('Which word goes with these?') + '<p class="ask own" dir="ltr">' + esc(pairs(w)) + '</p>' + kindOf(w) : say(k ? 'Finish the idiom' : idiom ? 'Type the idiom' : g ? 'Type the missing word' : 'Type the word') + (k ? g + meaning(w, true) : g && !idiom ? g + meaning(w, true) : meaning(w));
+    page(top + '<div id="wdHint">' + (help && !hear ? hint(want) : '') + '</div><form class="wd" id="wdForm"><input type="text" id="wdIn" class="own" dir="auto" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="100" aria-label="Type the word"><div class="err" role="alert" id="wdNear"></div><button class="btn">Check</button>' + (q === 'free' ? '<button type="button" class="btn ghost" id="wdHelp">Show the first letters</button>' : hear ? '<button type="button" class="btn ghost" id="wdQuiet">I cannot listen now</button>' : '') + '</form>');
+    if ($('wdHelp')) $('wdHelp').onclick = () => { $('wdHint').innerHTML = hint(want); $('wdHelp').remove(); $('wdIn').focus({ preventScroll: true }); };
+    if (hear) { const b = $('cwWords').querySelector('.hearw .say'), go = (r) => V.say(w.w, w.k ? w.i : 0, b, r); $('wdSlow').onclick = () => { go(0.7); $('wdIn').focus({ preventScroll: true }); }; $('wdQuiet').onclick = () => { now.quiet = true; typing(t, (t.now = 'free')); const c = $('cwWords').querySelector('.card'); c.dataset.q = 'free'; c.dataset.i = w.i; }; go(); }
+    $('wdForm').onsubmit = (e) => {
+      e.preventDefault(); const v = $('wdIn').value; if (!v.trim()) { $('wdIn').focus(); return; }
+      let r = judge(v, want, idiom); if (k && r !== 'yes' && loose(v) === loose(w.w)) r = 'yes';
+      if (r === 'near' && !t.tried) { t.tried = true; $('wdNear').textContent = 'Almost right. Check the spelling and try once more.'; $('wdIn').focus(); return; }      // one small slip is not “I don’t know this word”
+      mark(t, r === 'yes');
+    }; $('wdIn').focus({ preventScroll: true });
+  }
+  /** The words of the example, to be put in order. The first word is already there. */
+  function order(t) {
+    const w = t.w, l = parts4(w); let left = mix(l.slice(1).map((x, i) => ({ x, i }))), put = [], done = false; if (left.every((p, i) => p.x === l[i + 1])) left.reverse();
+    page(say('Put the words in order') + '<div class="line own" dir="ltr" id="wdLine"></div><div class="err" role="alert" id="wdNear"></div><div class="tiles own" dir="ltr" id="wdTiles"></div>');
+    const b = (p, i, k) => '<button type="button" class="btn ghost wtile" data-' + k + '="' + i + '">' + esc(p.x) + '</button>';
+    const draw = (f) => {
+      $('wdLine').innerHTML = '<span class="wtile fixed">' + esc(l[0]) + '</span>' + put.map((p, i) => b(p, i, 'p')).join(''); $('wdTiles').innerHTML = left.map((p, i) => b(p, i, 'l')).join('');
+      $('wdTiles').querySelectorAll('[data-l]').forEach((e) => { e.onclick = () => { put = put.concat(left.splice(+e.dataset.l, 1)); $('wdNear').textContent = ''; draw(true); if (!left.length) check(); }; });
+      $('wdLine').querySelectorAll('[data-p]').forEach((e) => { e.onclick = () => { if (done) return; left = left.concat(put.splice(+e.dataset.p, 1)); draw(true); }; }); const n = f && $('wdTiles').querySelector('button'); if (n) n.focus({ preventScroll: true });
+    };
+    const check = () => {
+      let n = 0; while (n < put.length && put[n].x === l[n + 1]) n++; if (n === put.length) { done = true; mark(t, true); return; }
+      if (t.tried) { done = true; mark(t, false, true); return; }                       // English sometimes allows another order, so this never counts as a mistake
+      t.tried = true; left = mix(put.splice(n)); draw(true); $('wdNear').textContent = 'Not in the right order yet. Try once more.';
+    };
+    draw();
+  }
+  function mark(t, good, free) {
     const w = t.w, seen = now.right.includes(w.i) || now.wrong.includes(w.i);
-    if (!seen) (good ? now.right : now.wrong).push(w.i); if (!good) now.steps.push({ w, ask: true });                // it comes once more at the end of this practice
+    if (!seen && !free) (good ? now.right : now.wrong).push(w.i); if (!good) now.steps.push({ w, ask: true, type: /^(pick|mean|fit)$/.test(t.now) ? t.now : 'gap' });                // it comes once more at the end of this practice
     save(); if (navigator.vibrate) navigator.vibrate(good ? 30 : [40, 60, 40]);
     const box = document.createElement('div'); box.className = 'wd'; box.setAttribute('role', 'status');
-    box.innerHTML = '<p><b>' + (good ? 'Correct' : 'Not yet. This is the word:') + '</b></p>' + card(w) + '<button type="button" class="btn" id="wdNext">Next</button>';
-    const f = $('wdForm'); if (f) f.replaceWith(box); else $('cwWords').querySelector('.card').append(box);
+    box.innerHTML = '<p><b>' + (good ? 'Correct' : free ? 'This is the sentence:' : 'Not yet. This is the word:') + '</b></p>' + (free ? '<p class="ask own" dir="ltr">' + esc(w.x) + '</p>' : '') + card(w) + '<button type="button" class="btn" id="wdNext">Next</button>';
+    const f = $('wdForm'); if (f) f.replaceWith(box); else $('cwWords').querySelector('.card').append(box); if ($('wdHint')) $('wdHint').remove(); if ($('wdTiles')) $('wdTiles').remove(); if ($('wdNear')) $('wdNear').remove(); $('cwWords').querySelectorAll('.hearw').forEach((e) => e.remove());
     $('wdNext').onclick = next; $('wdNext').focus({ preventScroll: true }); box.scrollIntoView({ block: 'nearest' });
   }
   /** Leaving in the middle keeps what was done so far. */
@@ -167,5 +233,5 @@
     $('wdEnd').onclick = () => { list(); send().then(() => { if (!now && D && $('cwWords').innerHTML && !$('wdEnd')) list(); }); }; send();
   }
   addEventListener('online', () => { if (H && !now) send(); });
-  window.LecternWords = { init(h) { H = h; }, open, stop, send: () => { if (!now) send(); }, clear() { now = null; D = null; memory = []; busy = false; run++; extra = 0; group = ''; find = ''; $('cwWords').innerHTML = ''; } };
+  window.LecternWords = { judge, key, asked: () => (now && now.steps[now.at] ? now.steps[now.at].w.w : ''), init(h) { H = h; }, open, stop, send: () => { if (!now) send(); }, clear() { now = null; D = null; memory = []; busy = false; run++; extra = 0; group = ''; find = ''; $('cwWords').innerHTML = ''; } };
 })();

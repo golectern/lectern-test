@@ -1,5 +1,5 @@
 /* Keeps Lectern working without internet. The name changes whenever any file changes. */
-const NAME = 'lectern-class-2e0e9bbe';
+const NAME = 'lectern-class-942e6ca7';
 const FILES = [
 "./",
 "activities.html",
@@ -80,7 +80,7 @@ const FILES = [
 "words.html"
 ];
 self.addEventListener('install', (e) => e.waitUntil(caches.open(NAME).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
-self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith('lectern-class-') && k !== NAME).map((k) => caches.delete(k)))).then(() => self.clients.claim())));
+self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => (k.startsWith('lectern-class-') && k !== NAME) || (k.startsWith('lectern-sound') && k !== VOICES)).map((k) => caches.delete(k)))).then(() => self.clients.claim())));
 // The last words of a page that is closing: its own requests would be lost with it
 self.addEventListener('message', (e) => { const m = e.data; if (m && m.lectern === 'last' && /^https?:/.test(m.url)) e.waitUntil(fetch(m.url, { method: 'POST', body: m.body, headers: { 'Content-Type': 'text/plain;charset=utf-8' }, credentials: 'omit' }).catch(() => {})); });
 // Notifications: the text is made by the teacher's script and never contains private words
@@ -96,10 +96,12 @@ self.addEventListener('notificationclick', (e) => {
   e.notification.close();
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((l) => { const c = l.find((x) => x.url.includes('/student.html')); const go = e.notification.data === 'words' ? '#words' : ''; if (c) { if (go) c.postMessage({ lectern: 'words' }); return c.focus(); } return self.clients.openWindow(new URL('student.html' + go, self.registration.scope).href); }));
 });
+// Count VOICES up whenever sound files change, so phones do not keep the old ones.
+const VOICES = 'lectern-sound-2';
 // The voices of the words: kept after the first time in a store of their own, and given in parts, as an iPhone asks for them
 async function sound(q) {
-  const c = await caches.open('lectern-sound'), u = q.url.split('?')[0]; let r = await c.match(u);
-  if (!r) { r = await fetch(u); if (r.status !== 200) return r; await c.put(u, r.clone()); }
+  const c = await caches.open(VOICES), u = q.url.split('?')[0]; let r = await c.match(u);
+  if (!r) { r = await fetch(u, { cache: 'no-cache' }); if (r.status !== 200) return r; await c.put(u, r.clone()); }
   const m = /^bytes=(\d+)-(\d*)$/.exec(q.headers.get('range') || ''); if (!m) return r;
   const b = await r.arrayBuffer(), from = +m[1], to = Math.min(m[2] ? +m[2] : Infinity, b.byteLength - 1); if (from > to) return new Response(null, { status: 416, headers: { 'Content-Range': 'bytes */' + b.byteLength } });
   return new Response(b.slice(from, to + 1), { status: 206, headers: { 'Content-Type': 'audio/mpeg', 'Accept-Ranges': 'bytes', 'Content-Length': String(to - from + 1), 'Content-Range': 'bytes ' + from + '-' + to + '/' + b.byteLength } });

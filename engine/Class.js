@@ -351,9 +351,12 @@ function teacherTaskFile(token, id, sid, fid) {
   return Object.assign({ fid: fid, name: f.name, type: f.type }, fileOut_(fid));
 }
 
+/** The newest row of this student for each assignment. The sheet is read once, not once for every assignment. */
+function mine_(sheet, sid) { const o = {}; tb_(sheet).rows.forEach(function (r) { if (!same_(r.SID, sid)) return; const k = str_(r.ID); if (!o[k] || time_(r.At) >= time_(o[k].At)) o[k] = r; }); return o; }
 function tasksFor_(auth, places) {
-  return tb_('Tasks').rows.filter(function (t) { return bool_(t.Open) && placeFor_(places, t); }).map(function (t) {
-    const o = taskOut_(t), k = auth.sid.toUpperCase(), w = works_(o.id)[k], m = marks_(o.id)[k], back = !!(m && bool_(m.Returned));
+  const list = tb_('Tasks').rows.filter(function (t) { return bool_(t.Open) && placeFor_(places, t); }), works = list.length ? mine_('TaskWork', auth.sid) : {}, marks = list.length ? mine_('TaskMarks', auth.sid) : {};
+  return list.map(function (t) {
+    const o = taskOut_(t), w = works[o.id], m = marks[o.id], back = !!(m && bool_(m.Returned));
     return { id: o.id, course: placeFor_(places, t).name, title: o.title, details: o.details, link: o.link, due: o.due, outOf: o.outOf, late: o.late, files: o.files, rubric: o.rubric, parts: back ? partsOf_(m, o.rubric) : null, work: workOut_(w),
       returned: back, mark: back && str_(m.Mark) !== '' ? Number(m.Mark) : null, comment: back ? plain_(m.Comment) : '' };
   }).sort(function (a, b) { return (a.due || 9e15) - (b.due || 9e15); });

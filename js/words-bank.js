@@ -428,6 +428,9 @@ widespread|adj|ˈwaɪdspred|existing in many places or among many people|There i
     if (sets.some((s) => s.group === group)) return; let n = base; orders = {}; spoken = null;
     list.forEach((t) => { const s = { id: t[0], name: t[1], level: t[2], group, words: [] }; sets.push(s); t[3].trim().split('\n').forEach((l) => { const p = l.split('|'), w = { i: ++n, w: p[0], k: p[1], p: p[2], m: p[3], x: p[4], c: p[5], f: p[6], t: s.id }; words.push(w); at[n] = w; s.words.push(w); }); });
   }
+  /** One line for each idiom: its number and a short situation. */
+  const scenes = (t) => t.trim().split('\n').forEach((l) => { const w = at[+l.slice(0, 4)]; if (w) w.s = l.slice(5); });
+  const twins = {}, alike = (t) => t.split('\n').forEach((l) => { const g = l.trim().split(' ').map(Number); g.forEach((i) => { twins[i] = (twins[i] || []).concat(g); }); });
   const get = (i) => at[i], set = (id) => sets.find((s) => s.id === id), LV = ['A1', 'A2', 'B1', 'B2', 'C1'], lev = (s) => Math.max(0, LV.indexOf(s.level.slice(0, 2)));
   // Push.gs has the same three functions (wordOrder_, wordsToday_, wordHours_), so a reminder and the page always show the same words.
   /** All numbers in the order of learning: the chosen topic, then what fits next, and easier words last. The topics take turns. */
@@ -451,5 +454,5 @@ widespread|adj|ˈwaɪdspred|existing in many places or among many people|There i
   /** The number of a word by its spelling, for words in the teacher's own lists. */
   function find(text) { if (!spoken) { spoken = {}; words.forEach((w) => { const k = w.w.toLowerCase(); if (!spoken[k]) spoken[k] = w.i; }); } return spoken[String(text).toLowerCase().trim()] || 0; }
   add('acad', 0, T);
-  return { sets, words, KIND, LEVELS, GROUPS, add, get, set, order, todays, hours, today, find };
+  return { sets, words, KIND, LEVELS, GROUPS, scenes, alike, twins, add, get, set, order, todays, hours, today, find };
 })();

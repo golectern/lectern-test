@@ -511,14 +511,14 @@ old|adj|əʊld|having lived or existed for a long time|This is an old city.||
 young|adj|jʌŋ|not having lived for many years|She is too young to drive.||
 good|adj|ɡʊd|of high quality; nice|That was a good film.||
 bad|adj|bæd|not nice or not of good quality|I had a bad dream.||
-beautiful|adj|ˈbjuːtifl|very nice to look at|What a beautiful view!||
+beautiful|adj|ˈbjuːtɪfl|very nice to look at|What a beautiful view!||
 ugly|adj|ˈʌɡli|not nice to look at|That is an ugly building.||
 nice|adj|naɪs|pleasant|Have a nice day.||
 great|adj|ɡreɪt|very good|We had a great time.||
 fine|adj|faɪn|well; all right|I am fine, thank you.||
 easy|adj|ˈiːzi|not hard to do|The test was easy.||
 hard|adj|hɑːd|not easy; not soft|This question is hard.||
-difficult|adj|ˈdɪfɪkəlt|needing much effort|Chinese is a difficult language.||
+difficult|adj|ˈdɪfɪkəlt|needing much effort|This exercise is difficult.||
 fast|adj|fɑːst|moving quickly|He has a fast car.||
 slow|adj|sləʊ|taking a lot of time to move|The bus is very slow.||
 strong|adj|strɒŋ|having a lot of power in the body|You need strong arms for this.||
@@ -621,7 +621,7 @@ really|adv|ˈrɪəli|very; in fact|I am really tired.||
 too|adv|tuː|more than you want|It is too cold to swim.||
 very|adv|ˈveri|to a great degree|He is very kind.||
 yet|adv|jet|until now, used with not|She has not arrived yet.||
-else|adv|els|other; different|Do you want anything else?||
+else|adv|els|in addition, or different|Do you want anything else?||
 instead|adv|ɪnˈsted|in the place of something|We had no tea, so I made coffee instead.||
 everywhere|adv|ˈevrɪweə|in all places|I looked everywhere for my keys.||
 somewhere|adv|ˈsʌmweə|in a place you do not know exactly|I have seen him somewhere.||
@@ -747,7 +747,7 @@ picnic|n|ˈpɪknɪk|a meal you eat outside on the grass|We had a picnic by the r
 present|n|ˈpreznt|something you give someone on a special day|I bought her a present.||
 walk|n|wɔːk|a trip on foot|Shall we go for a walk?||
 fun|n|fʌn|enjoyment|We had a lot of fun.||
-fishing|n|ˈfɪʃɪŋ|the sport of catching fish|They go fishing every spring.||
+fishing|n|ˈfɪʃɪŋ|the activity of catching fish|They go fishing every spring.||
 shopping|n|ˈʃɒpɪŋ|the activity of buying things|I do the shopping on Thursdays.||
 cooking|n|ˈkʊkɪŋ|the activity of making meals|Do you like cooking?||
 gardening|n|ˈɡɑːdnɪŋ|the activity of growing flowers and plants|Gardening helps me to relax.||
@@ -1880,7 +1880,7 @@ inventor|n|ɪnˈventə|a person who makes something new|Edison was a famous inve
 link|n|lɪŋk|a place on a web page that takes you to another page|Click on the link below.||
 microscope|n|ˈmaɪkrəskəʊp|a thing that makes tiny objects look bigger|We looked at a leaf under the microscope.||
 network|n|ˈnetwɜːk|a group of computers joined together|The office network is down.||
-percent|n|pəˈsent|one part in every hundred|Ninety percent of students passed.||
+per cent|n|pəˈsent|one part in every hundred|Ninety per cent of students passed.||
 power|n|paʊə|electricity or other energy; the ability to control|The power went off at nine.||
 program|n|ˈprəʊɡræm|a set of instructions for a computer|This program checks your spelling.||
 rocket|n|ˈrɒkɪt|a machine that travels into space|The rocket went up at dawn.||
@@ -2276,7 +2276,7 @@ messy|adj|ˈmesi|untidy|Your desk is so messy!||
 minor|adj|ˈmaɪnə|small and not serious|He had a minor accident.||
 major|adj|ˈmeɪdʒə|big or serious|It was a major problem.||
 mild|adj|maɪld|not strong; not very cold|We had a mild winter.||
-multiple|adj|ˈmʌltɪpl|many|He called me multiple times.||
+multiple|adj|ˈmʌltɪpl|more than one; many|He called me multiple times.||
 mysterious|adj|mɪˈstɪəriəs|strange and hard to explain|I heard a mysterious noise.||
 native|adj|ˈneɪtɪv|connected with the place where you were born|My native language is Kurdish.||
 neat|adj|niːt|tidy and in order|Her writing is very neat.||
@@ -2319,7 +2319,7 @@ solid|adj|ˈsɒlɪd|hard, not liquid or gas|The lake was solid ice.||
 spare|adj|speə|extra, not being used now|Do you have a spare key?||
 steep|adj|stiːp|going up or down very quickly|The hill is too steep for my bike.||
 sticky|adj|ˈstɪki|that stays on your fingers when you touch it|My hands are sticky with honey.||
-stormy|adj|ˈstɔːmi|with strong wind and rain|It was a dark and stormy night.||
+stormy|adj|ˈstɔːmi|with strong wind and rain|The sea was stormy all night.||
 striped|adj|straɪpt|with lines of different colours|He wore a striped shirt.||
 suitable|adj|ˈsuːtəbl|right for a purpose or person|Is this film suitable for children?||
 suspicious|adj|səˈspɪʃəs|making you think something is wrong|He saw a suspicious bag.||
@@ -2797,7 +2797,7 @@ flee|v|fliː|to run away from danger|They had to flee their village.||
 forbid|v|fəˈbɪd|to say that something is not allowed|I forbid you to go.||
 frown|v|fraʊn|to show anger or worry on your face|He frowned at the letter.||
 fulfil|v|fʊlˈfɪl|to do or achieve what was promised or hoped|She wants to fulfil her dream.||
-gamble|v|ˈɡæmbl|to risk money on games or races|He gambled away his house.||
+gamble|v|ˈɡæmbl|to risk money on games or races|People who gamble often lose their money.||
 grab|v|ɡræb|to take something suddenly|He tried to grab my bag.||
 grasp|v|ɡrɑːsp|to hold firmly; to understand|I could not grasp the idea.||
 hesitate|v|ˈhezɪteɪt|to wait before acting because you are not sure|Don't hesitate to ask.||
@@ -3094,4 +3094,27 @@ trap|n|træp|a thing for catching animals|The mouse was caught in a trap.||
 tribe|n|traɪb|a group of families with the same customs and leader|The tribe lives in the desert.||
 volunteer|n|ˌvɒlənˈtɪə|a person who works without being paid|She is a volunteer at the hospital.||
 width|n|wɪtθ|how wide something is|Measure the width of the door.||`],
+  ['xphrases', 'Everyday phrases', 'B1', `
+keep in touch|phr|ˌkiːp ɪn ˈtʌtʃ|to continue to write, call or meet|Please keep in touch when you move to London.||
+rush hour|n|ˈrʌʃ aʊə|the time when many people travel to or from work|The roads are full in the rush hour.||
+dead-end job|n|ˌded end ˈdʒɒb|work with no chance of anything better|He left his dead-end job and went to college.||
+people person|n|ˈpiːpl pɜːsn|someone who enjoys being with others|You need to be a people person to work here.||
+broke|adj|brəʊk|having no money|I can't come out. I'm broke this week.||
+rip-off|n|ˈrɪp ɒf|something that costs far too much|Eight dollars for water is a rip-off.||
+dirt cheap|adj|ˌdɜːt ˈtʃiːp|costing very little|The tickets were dirt cheap.||
+tight-fisted|adj|ˌtaɪt ˈfɪstɪd|not wanting to spend money|He is too tight-fisted to buy a present.||
+two-faced|adj|ˌtuː ˈfeɪst|saying different things to different people; not sincere|Don't trust him. He is two-faced.||
+scared stiff|adj|ˌskeəd ˈstɪf|very frightened|I was scared stiff in the dark.||
+from time to time|adv|frəm ˌtaɪm tə ˈtaɪm|sometimes|We still meet from time to time.||
+run-down|adj|ˌrʌn ˈdaʊn|tired and not healthy, usually from too much work|She feels run-down after the exams.||
+catch a cold|phr|ˌkætʃ ə ˈkəʊld|to become ill with a common illness|Wear a coat or you will catch a cold.||
+splitting headache|n|ˌsplɪtɪŋ ˈhedeɪk|a very bad pain in the head|I have a splitting headache.||
+narrow escape|n|ˌnærəʊ ɪˈskeɪp|a dangerous moment that you only just survived|The driver had a narrow escape.||
+get to the point|phr|ˌɡet tə ðə ˈpɔɪnt|to say the most important thing quickly|Please get to the point. We have little time.||
+small talk|n|ˈsmɔːl tɔːk|polite talk about unimportant things|We made small talk about the weather.||
+have a word with|phr|ˌhæv ə ˈwɜːd wɪð|to talk to someone for a short time|Can I have a word with you after class?||
+give it a try|phr|ˌɡɪv ɪt ə ˈtraɪ|to attempt something|It looks hard, but I will give it a try.||
+do your best|phr|ˌduː jə ˈbest|to try as hard as you can|Just do your best in the exam.||
+it's up to you|phr|ɪts ˌʌp tə ˈjuː|you can decide|We can walk or drive. It's up to you.||
+change your mind|phr|ˌtʃeɪndʒ jə ˈmaɪnd|to make a different decision|You can change your mind before Friday.||`],
 ]);
