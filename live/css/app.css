@@ -607,3 +607,8 @@ details.qs[open] > summary::after { content: '▴'; }
 .aud-lang-pick { gap: 6px; }
 /* links that are easy to press */
 .live-topbar .brand { display: inline-flex; align-items: center; min-height: 44px; } .foot a { display: inline-block; padding: 12px 8px; }
+/* phones paused by the teacher; answers that wait */
+.aud-pause { position: fixed; inset: 0; z-index: 9000; display: grid; place-content: center; justify-items: center; gap: 14px; padding: 28px; text-align: center; background: #14102b; color: #fff; outline: 0; } .aud-pause[hidden] { display: none; }
+.aud-pause svg { width: 96px; height: 96px; fill: none; stroke: #c4b5fd; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; } .aud-pause h2 { margin: 0; font-size: 1.9rem; line-height: 1.25; color: #fff; } .aud-pause p { margin: 0; max-width: 30ch; font-size: 1.05rem; line-height: 1.6; color: #d6d3e8; }
+.all-in { margin: 18px 0 0; text-align: center; font-size: 1.2rem; font-weight: 700; }
+.quiz-bar { width: max-content; max-width: min(96vw, 1240px); }

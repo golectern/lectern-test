@@ -20,7 +20,7 @@
     const root = h('div.aud');
     app.appendChild(root);
     const conn = H.net.join(code, { role: 'aud', pid, name: me.name, emoji: me.emoji }, {
-      onStatus: (s) => { status = s; renderHead(); },
+      onStatus: (s) => { status = s; renderHead(); drawPause(); },
       onOpen: () => { if (me.name || me.sid) conn.send({ t: 'join', name: me.name, emoji: me.emoji, sid: me.sid, code: me.code }); },
       onData: (m) => {
         if (m.t === 'aud') {
@@ -29,10 +29,10 @@
           if (m.needId && me.sid && m.you && m.you.name) me.name = m.you.name;   // the name on the class list
           // the teacher chooses the students' language
           if (m.lang && m.lang !== H.lang) { H.setLang(m.lang); const typing = document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName); lastKey = ''; renderBody(true); if (typing && !me.name) { const ni = H.$('input.input.big', body); if (ni) { ni.focus(); ni.setSelectionRange(ni.value.length, ni.value.length); } } }
-          tmAt = performance.now(); drawClock(); onState(prevPicked);
+          tmAt = performance.now(); drawClock(); drawPause(); onState(prevPicked);
         }
         else if (m.t === 'badid') { idError = m.elsewhere ? 'This live class is for ' + m.elsewhere + '. This ID is not on its list. If you have another ID for this course, use that one.' : m.other ? 'You joined on another phone.' : m.wait ? 'Too many tries. Wait one minute.' : 'Student ID or code is incorrect.'; if (!m.elsewhere) H.settings.set('me', { name: '', emoji: me.emoji }); me = { name: '', emoji: me.emoji }; lastKey = ''; renderHead(); renderTabs(); renderFoot(); renderBody(true); }
-        else if (m.t === 'kicked' || m.t === 'locked') { conn.close(); st = null; root.innerHTML = ''; root.appendChild(h('div.center-msg', h('div.big-emoji', m.t === 'kicked' ? '🚪' : '🔐'), h('h3', t(m.t === 'kicked' ? 'kickedMsg' : 'lockedMsg')))); }
+        else if (m.t === 'kicked' || m.t === 'locked') { conn.close(); st = null; drawPause(); root.innerHTML = ''; root.appendChild(h('div.center-msg', h('div.big-emoji', m.t === 'kicked' ? '🚪' : '🔐'), h('h3', t(m.t === 'kicked' ? 'kickedMsg' : 'lockedMsg')))); }
       },
     });
 
@@ -42,6 +42,16 @@
     const foot = h('footer.aud-foot');
     const clock = h('div.aud-timer', { hidden: true, role: 'timer' });
     root.append(head, clock, tabsEl, body, foot);
+
+    // the teacher paused the phones: everything below waits, and what was typed stays; without the teacher's computer nobody is held
+    const wait = h('div.aud-pause', { hidden: true, role: 'alertdialog', 'aria-modal': 'true', 'aria-label': 'Look at your teacher', tabindex: -1 });
+    app.appendChild(wait);
+    function drawPause() {
+      const on = !!(st && st.pause && me.name && status === 'online'); if (on === !wait.hidden && wait.lang === H.lang) return;
+      const ku = H.lang === 'ku', fresh = on && wait.hidden; wait.lang = H.lang;
+      wait.replaceChildren(h('div', { html: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.500-6.500 10-6.500S22 12 22 12s-3.500 6.500-10 6.500S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>' }), h('h2', { dir: 'auto' }, ku ? 'سەیری مامۆستاکەت بکە' : 'Look at your teacher'), h('p', { dir: 'auto' }, ku ? 'مۆبایلەکەت دوای ساتێک بەردەوام دەبێت. ئەوەی نووسیوتە هێشتا لێرەیە.' : 'Your phone will continue in a moment. What you wrote is still here.'));
+      wait.hidden = !on; root.inert = on; if (fresh) { if (document.activeElement) document.activeElement.blur(); wait.focus(); buzz(200); }
+    }
 
     function renderHead() {
       head.innerHTML = '';
@@ -164,6 +174,7 @@
       if (!st) { body.innerHTML = ''; body.appendChild(h('div.center-msg', h('div.spinner'), h('p', status === 'nohost' ? t('waitingHost') : t('connecting')), h('p.muted.sm', t('sessionCode') + ' ' + code))); lastKey = ''; return; }
       const key = sliceKey();
       if (!force && key === lastKey) { updateTimer(); return; }
+      if (tab === 'quiz' && st.quiz && st.quiz.held && !lastKey.includes('"held":true')) force = true;   // the time is over, also for someone who is typing
       // don't wipe what the student is typing
       const ae = document.activeElement;
       if (!force && ae && body.contains(ae) && /INPUT|TEXTAREA/.test(ae.tagName) && tab !== 'quiz') return;
@@ -211,11 +222,12 @@
       const q = qz.q;
       const box = h('div.aud-q');
       box.append(h('div.q-meta', h('span', t('question') + ' ' + (qz.qi + 1) + '/' + qz.n), q.points && ['mcq', 'tf', 'open'].includes(q.type) ? h('span', '🏆 ' + q.points) : null));
-      if (qz.phase === 'q' && q.time) box.append(h('div.q-timer', h('i'), h('b')));
+      if (qz.phase === 'q' && q.time && !qz.held) box.append(h('div.q-timer', h('i'), h('b')));
       box.append(h('div.q-text', q.text));
       if (q.image) box.append(h('img.q-img', { src: q.image, alt: '' }));
       const my = qz.my;
       const rev = qz.phase === 'reveal';
+      if (qz.held) { box.append(h('div.locked', { dir: 'auto' }, H.lang === 'ku' ? 'کاتەکە تەواو بوو. مامۆستاکەت وەڵامەکان پیشان دەدات.' : 'Time is up. Your teacher will show the answers.')); return box; }
       // exam: once answered, hide the options so neighbours can't see the choice
       if (qz.exam && (my || sentFor[q.id]) && !['cloud', 'ideas'].includes(q.type)) { box.append(h('div.locked.exam-locked', '🔒 ' + t('answerSaved'))); return box; }
 

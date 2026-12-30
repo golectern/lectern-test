@@ -199,6 +199,7 @@
             h('button.chip' + (L.stage === 'join' ? '.on' : ''), { on: { click: () => lv('showJoin') } }, '📺 ' + t('joinQr')),
             h('button.chip' + (L.stage === 'qna' ? '.on' : ''), { on: { click: () => lv('qnaShow') } }, '❓ ' + t('qna')),
             h('button.chip', { on: { click: () => lv('pick') } }, '🎲 ' + t('randomPicker')),
+            h('button.chip' + (L.paused ? '.on' : ''), { 'aria-pressed': String(!!L.paused), on: { click: () => lv('pausePhones') } }, L.paused ? '▶ Resume phones' : '⏸ Pause phones'),
             h('button.chip' + (L.reactions ? '.on' : ''), { on: { click: () => lv('reactions') } }, '💬 ' + t('reactionsTip')),
             L.stage ? h('button.chip', { on: { click: () => lv('hide') } }, '🏠 ' + t('backToSlides')) : null)),
           qz ? sec('🧠 ' + (qz.title || t('liveQuiz')) + ' · ' + t('phase_' + qz.phase),

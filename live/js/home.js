@@ -272,6 +272,6 @@
         '<kbd>B</kbd> ' + t('black') + ' · <kbd>W</kbd> ' + t('white') + ' · <kbd>C</kbd> ' + t('clear') + ' · <kbd>Ctrl</kbd>+<kbd>Z</kbd> ' + t('undo'),
         '<kbd>F</kbd> ' + t('fullScreen') + ' · <kbd>N</kbd> ' + t('notes') + ' · <kbd>Q</kbd> ' + t('quiz') + ' · <kbd>R</kbd> ' + t('randomPicker') + ' · <kbd>Esc</kbd> ' + t('selectNone'),
       ]),
-      sec(t('helpPhones'), [t('helpPhones1'), t('helpPhones2'), t('helpPhones3')])));
+      sec(t('helpPhones'), [t('helpPhones1'), t('helpPhones2'), t('helpPhones3'), '⏸ Pause: every phone shows “Look at your teacher”. A timed question waits too. Press Resume to continue.', 'Answers: hidden. Nobody sees the answers on the big screen until you press “' + t('revealNow') + '”. Press the same button in the quiz bar for live answers.'])));
   };
 })(window.Hub);

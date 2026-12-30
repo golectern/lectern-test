@@ -21,6 +21,9 @@
     let stageMode = null;      // 'join' | 'quiz' | 'qna' | 'pick' | null
     let qnaFocus = null, pickedPid = null;
     const lastReact = {};
+    let pausedAt = 0;          // phones are paused since then; the clock of a question stands still
+    let hideAns = H.settings.get('hideAnswers', true);   // answers wait for the teacher, and nothing is shown by itself
+    const clock = () => pausedAt || Date.now(), hiding = () => !!(hideAns && run && !run.exam && run.phase === 'q' && curQ() && curQ().type !== 'ideas');
     const sessionStart = Date.now();
 
     const stage = h('div.live-stage');
@@ -133,6 +136,7 @@
     const isScored = (q) => q && ['mcq', 'tf', 'order'].includes(q.type) || q && q.type === 'open' && (q.accept || q.scoring === 'manual');
     function startQuiz(quiz, opts = {}) {
       if (!quiz || !(quiz.questions || []).length) { H.toast(t('quizEmpty'), 'err'); return; }
+      pausedAt = 0;
       run = { quiz: JSON.parse(JSON.stringify(quiz)), qi: -1, phase: 'lobby', answers: {}, ideas: {}, exam: H.quizIsExam(quiz), self: !!quiz.selfPaced, confetti: !H.quizIsExam(quiz), subject: opts.subject || quiz.subject || '', startedAt: Date.now(), spotlight: null };
       Object.values(P).forEach((p) => { p.score = 0; p.correct = 0; p.incorrect = 0; p.team = null; });
       run.teams = H.clamp(parseInt(quiz.teams, 10) || 0, 0, 6);
@@ -149,19 +153,35 @@
       clearTimeout(run.gapTimer);
       if (run.qi + 1 >= run.quiz.questions.length) { if (run.quiz.id === 'z_now') endQuiz(); else finish(); return; }
       run.qi++;
-      run.phase = 'q';
+      run.phase = 'q'; run.held = false; pausedAt = 0;   // a new question wakes the phones
       run.t0 = Date.now();
       (run.qT0 = run.qT0 || {})[curQ().id] = run.t0;
       run.spotlight = null;
       const q = curQ();
       run.answers[q.id] = run.answers[q.id] || {};
       if (q.type === 'ideas') run.ideas[q.id] = run.ideas[q.id] || [];
-      clearTimeout(run.timer);
-      if (q.time > 0 && !['ideas'].includes(q.type)) run.timer = setTimeout(() => { if (run && curQ() === q && run.phase === 'q') reveal(); }, q.time * 1000 + 400);
+      arm(q);
       stageMode = 'quiz';
       H.beep(520, 90);
       changed();
     }
+    function arm(q) {
+      clearTimeout(run.timer);
+      if (q.time > 0 && q.type !== 'ideas') run.timer = setTimeout(() => { if (!run || curQ() !== q || run.phase !== 'q' || pausedAt) return; if (hiding()) { run.held = true; changed(); } else reveal(); }, timeLeft(q) * 1000 + 400);
+    }
+    /** Pause every phone, so that students look up. What they typed stays, and a question loses no time. */
+    function pausePhones(on) {
+      if (on === !!pausedAt) return;
+      if (on) {
+        if (run && run.exam && !['lobby', 'done'].includes(run.phase)) { H.toast('Phones cannot be paused during an exam.', 'err'); return; }
+        pausedAt = Date.now(); if (run) clearTimeout(run.timer);
+      } else {
+        const d = Date.now() - pausedAt, q = curQ(); pausedAt = 0;
+        if (run && q && run.phase === 'q' && !run.held) { run.t0 += d; run.qT0[q.id] = run.t0; Object.values(run.answers[q.id] || {}).forEach((a) => { a.at += d; }); arm(q); }
+      }
+      changed();
+    }
+    function toggleHide() { hideAns = !hideAns; H.settings.set('hideAnswers', hideAns); changed(); }
     function reveal() {
       if (!run || run.phase !== 'q') return;
       clearTimeout(run.timer);
@@ -190,12 +210,12 @@
       changed();
     }
     function endQuiz() { if (run) { clearTimeout(run.timer); clearTimeout(run.gapTimer); clearInterval(run.spTick); } if (run && run.phase !== 'done' && (run.qi >= 0 || run.phase === 'self')) saveResults(); run = null; if (stageMode === 'quiz') stageMode = null; changed(); }
-    function timeLeft(q) { if (!run || !q || !(q.time > 0)) return null; return Math.max(0, q.time - (Date.now() - run.t0) / 1000); }
+    function timeLeft(q) { if (!run || !q || !(q.time > 0)) return null; return Math.max(0, q.time - (clock() - run.t0) / 1000); }
 
     function answer(p, m) {
       const q = curQ();
       if (!run || run.phase !== 'q' || !q || m.qid !== q.id) return;
-      if (q.time > 0 && (Date.now() - run.t0) / 1000 > q.time + 1.5) return;
+      if (run.held || (q.time > 0 && (clock() - run.t0) / 1000 > q.time + 1.5)) return;
       const A = run.answers[q.id];
       if (q.type === 'cloud') {
         const words = (Array.isArray(m.v) ? m.v : [m.v]).map((w) => String(w || '').trim().slice(0, 40)).filter(Boolean).slice(0, q.maxPer || 3);
@@ -205,7 +225,7 @@
       }
       if (q.type === 'ideas') return;
       if (A[p.pid] && !q.allowChange) return;
-      const a = grade(q, m.v, Date.now());
+      const a = grade(q, m.v, clock());
       if (!a) return;
       if (run.quiz.streak && a.ok) {
         // streak bonus: +10% for each correct answer in a row before this one (max +50%)
@@ -224,7 +244,7 @@
       recompute();
       // everyone answered? reveal automatically
       const expected = online().filter((x) => x.name).length;
-      if (expected && Object.keys(A).length >= expected && q.autoReveal !== false && (run.exam ? ['mcq', 'tf', 'poll', 'scale', 'open', 'order'] : ['mcq', 'tf', 'poll', 'scale', 'order']).includes(q.type)) setTimeout(() => { if (run && curQ() === q && run.phase === 'q') reveal(); }, 700);
+      if (expected && Object.keys(A).length >= expected && q.autoReveal !== false && !hiding() && (run.exam ? ['mcq', 'tf', 'poll', 'scale', 'open', 'order'] : ['mcq', 'tf', 'poll', 'scale', 'order']).includes(q.type)) setTimeout(() => { if (run && curQ() === q && run.phase === 'q' && !hiding()) reveal(); }, 700);
     }
     // ---------------- self-paced exam (optional) ----------------
     // Every student gets their own question order, position and timer; the teacher sees progress only.
@@ -234,7 +254,7 @@
       run.phase = 'self';
       run.t0 = Date.now();
       run.sp = {};
-      run.noBack = !!qz.noBack;
+      run.noBack = !!qz.noBack; pausedAt = 0;
       const qs = qz.questions.filter((q) => SP_TYPES.includes(q.type));
       const total = +qz.totalTime > 0 ? +qz.totalTime * 60 : qs.every((q) => q.time > 0) ? qs.reduce((n, q) => n + +q.time, 0) : 0;
       run.endsAt = !run.noBack && total ? run.t0 + total * 1000 : null;
@@ -514,17 +534,18 @@
       const rk = run ? ranking() : [];
       const me = rk.find((r) => r.pid === pid);
       const hideScores = !!(run && run.exam && run.phase !== 'done');
+      const open = run && run.phase === 'q' && curQ() ? (run.answers[curQ().id] || {})[pid] : null, early = open ? open.score || 0 : 0;   // new points would tell who is right before the answer is shown
       const st = {
         t: 'aud', cls: H.course.name(lesson.course), needId: H.roster.on(), code: getCode(), lang: localStorage.getItem('lectern-ku') === '1' ? H.settings.get('audLang', 'en') : 'en',
-        you: p ? { team: run && run.teams && p.team != null ? teamLabel(p.team) : null, name: p.name, emoji: p.emoji, score: hideScores ? null : p.score, rank: hideScores ? null : me ? me.rank : null, hand: p.hand, pace: p.pace, picked: pickedPid === pid } : null,
+        you: p ? { team: run && run.teams && p.team != null ? teamLabel(p.team) : null, name: p.name, emoji: p.emoji, score: hideScores ? null : p.score - early, rank: hideScores || open ? null : me ? me.rank : null, hand: p.hand, pace: p.pace, picked: pickedPid === pid } : null,
         qna: { open: qnaOpen, list: qna.slice().sort((a, b) => b.votes.size - a.votes.size || b.at - a.at).slice(0, 60).map((q) => ({ id: q.id, text: q.text, votes: q.votes.size, voted: q.votes.has(pid), answered: q.answered, mine: q.pid === pid })) },
         bank: { open: bankOpen, max: bankMax, mine: bank.filter((b) => b.pid === pid).map((b) => ({ text: b.q.text, type: b.q.type })) },
-        quiz: null, group: groupOf(p),
+        quiz: null, group: groupOf(p), pause: !!pausedAt,
         timer: (() => { const v = window.LecternTimer && window.LecternTimer.view(); return v && v.phones ? { mode: v.mode, left: v.left, total: v.total, paused: v.paused, label: v.label } : null; })(),
       };
       if (run) {
         const q = curQ();
-        const qz = { phase: run.phase, qi: run.qi, n: run.quiz.questions.length, title: run.quiz.title };
+        const qz = { phase: run.phase, qi: run.qi, n: run.quiz.questions.length, title: run.quiz.title, held: !!(run.held && run.phase === 'q') };
         if (run.phase === 'self') { qz.exam = true; qz.self = spState(pid); }
         if (q && run.phase !== 'lobby') {
           qz.q = { id: q.id, type: q.type, text: q.text, image: q.image || '', options: (q.type === 'order' ? orderPerm(q).map((k) => q.options[k]) : q.options || []).map((o) => ({ text: o.text, image: o.image || '' })), time: q.time || 0, left: timeLeft(q), points: q.points, scaleMax: q.scaleMax || 5, maxPer: q.maxPer || 3, scaleLabels: q.scaleLabels || '' };
@@ -593,13 +614,15 @@
           h('div.join-count', t('nJoined', { n: people.length }))),
         h('div.join-people', people.slice(-60).map((p) => h('span.person-chip', emojiOf(p.pid) + ' ' + p.name))));
     }
+    const hideBtn = () => (run.phase === 'lobby' || (run.phase === 'q' && curQ().type !== 'ideas') ? h('button.btn.ghost', { title: 'Hidden: nobody sees the answers until you show them', 'aria-pressed': String(hideAns), on: { click: toggleHide } }, hideAns ? 'Answers: hidden' : 'Answers: live') : null);
+    const pauseBtn = () => h('button.btn' + (pausedAt ? '.primary' : '.ghost'), { 'aria-pressed': String(!!pausedAt), on: { click: () => pausePhones(!pausedAt) } }, pausedAt ? '▶ Resume phones' : '⏸ Pause phones');
     function quizBar() {
       const q = curQ();
       const b = (label, fn, cls) => h('button.btn' + (cls ? '.' + cls : ''), { on: { click: fn } }, label);
       const A = q && run.answers[q.id] ? Object.keys(run.answers[q.id]).length : 0;
       if (run.quiz.id === 'z_now' && q) return h('div.quiz-bar',   // a question you say aloud: only what it needs
         h('span.qb-info', t('nAnswered', { n: A })),
-        run.phase === 'q' ? b('👁 Show the result', reveal, 'primary') : null,
+        run.phase === 'q' ? b('👁 Show the result', reveal, 'primary') : null, hideBtn(), pauseBtn(),
         run.phase !== 'q' && ['open', 'cloud'].includes(q.type) ? b('🎲 ' + t('spotlightAnswer'), spotlightAnswer) : null,
         run.phase !== 'q' ? b('Ask another', () => { endQuiz(); openQuiz(); }) : null,
         run.phase !== 'q' ? b('Close', endQuiz, 'primary') : b('Cancel', endQuiz, 'ghost'));
@@ -617,6 +640,7 @@
         run.phase === 'done' ? b('⬇ PDF', () => H.exports.resultsPdf(run.result)) : null,
         run.phase === 'done' ? b('👤 ' + t('studentReports'), () => H.exports.studentReports(run.result)) : null,
         run.exam ? h('span.qb-info', '🔒 ' + t('examMode')) : b(run.confetti ? 'Confetti: on' : 'Confetti: off', () => { run.confetti = !run.confetti; changed(); }, 'ghost'),
+        run.exam ? null : hideBtn(), run.exam && run.phase !== 'lobby' && run.phase !== 'done' ? null : pauseBtn(),
         b('Options', openQuiz, 'ghost'),
         b('Slides', () => { stageMode = null; changed(); }, 'ghost'),
         b('✕ ' + (run.quiz.id === 'z_act' ? 'End' : t('endQuiz')), async () => { if (await H.confirm(t('endQuiz'), t('endQuizTxt'))) endQuiz(); }, 'danger'));
@@ -673,6 +697,8 @@
           h('div.scale-bars', c.c.map((v, i) => h('div.sb', h('div.sb-bar', h('i', { style: { height: rev ? (v / max * 100) + '%' : '4%' } })), h('b', String(i + 1)), rev ? h('span.muted', String(v)) : null))),
           h('div.scale-labels', h('span', labels[0] || ''), h('span', labels[1] || '')),
           rev ? h('div.scale-avg', t('average') + ': ', h('b', c.avg.toFixed(2)), ' / ' + n) : null));
+      } else if (hiding() && ['open', 'cloud'].includes(q.type)) {
+        box.appendChild(h('p.muted.wait-n', Object.keys(A).length ? t('nAnswered', { n: Object.keys(A).length }) : t('waitingAnswers')));
       } else if (q.type === 'cloud') {
         const words = cloudWords(q);
         const max = Math.max(1, ...words.map((w) => w.n));
@@ -693,6 +719,7 @@
           h('div.acard-meta', '❤ ' + Object.keys(i.reacts).length + '  💬 ' + i.comments.length, i.score ? ' · ' + '★'.repeat(i.score) : ''),
           i.comments.length ? h('div.acard-comments', i.comments.slice(-2).map((c) => h('div', h('b', nameOf(c.pid) + ': '), c.text))) : null)) : h('p.muted', t('noIdeasYet'))));
       }
+      if (hiding()) { const all = online().filter((p) => p.name), n = all.filter((p) => A[p.pid]).length; if (run.held || (all.length && n >= all.length)) box.appendChild(h('p.all-in', (run.held ? 'Time is up.' : 'Everyone has answered.') + ' Press “' + (run.quiz.id === 'z_now' ? 'Show the result' : t('revealNow')) + '” when you are ready.')); }
       if (run.phase === 'reveal' && q.source) box.appendChild(h('div.qv-source', '📖 ' + q.source));
       return box;
     }
@@ -709,7 +736,7 @@
         !rk.length ? h('p.muted', t('noParticipants')) : null);
     }
     function spotlightAnswer() {
-      const q = curQ(); if (!q) return;
+      const q = curQ(); if (!q || hiding()) return;
       let pool = [];
       if (q.type === 'ideas') pool = (run.ideas[q.id] || []).map((i) => i.id);
       else pool = Object.keys(run.answers[q.id] || {});
@@ -809,7 +836,7 @@
             run.phase === 'done' ? h('button.btn', { on: { click: () => H.exports.resultsPdf(run.result) } }, '⬇ PDF') : null,
             run.phase === 'done' ? h('button.btn', { on: { click: () => H.exports.studentReports(run.result) } }, '👤 ' + t('studentReports')) : null,
             h('button.btn.danger', { on: { click: endQuiz } }, '✕ ' + t('endQuiz'))),
-          q && q.type === 'open' ? manualList(q) : null,
+          q && q.type === 'open' ? (hiding() ? h('p.muted', 'The answers are hidden until you show them.') : manualList(q)) : null,
           q && q.type === 'ideas' ? ideaScoreList(q) : null);
     }
     /** A question you say aloud: students answer at once, nothing to prepare. */
@@ -928,6 +955,7 @@
         case 'qnaFocus': qnaFocus = m.id; stageMode = 'qna'; break;
         case 'qnaAnswered': { const q = qna.find((x) => x.id === m.id); if (q) q.answered = !q.answered; break; }
         case 'pick': pick(); return;
+        case 'pausePhones': pausePhones(!pausedAt); return;
         case 'startQuiz': H.store.quizzes.get(m.id).then((qz) => qz && startQuiz(qz, { subject: H.settings.get('lastSubject', '') })); return;
         case 'next': nextQ(); return;
         case 'reveal': reveal(); return;
@@ -957,7 +985,7 @@
       const sig = signals();
       return {
         count: named().filter((p) => p.conns.size).length, hands: named().filter((p) => p.hand).map((p) => emojiOf(p.pid) + ' ' + p.name),
-        lost: sig.lost, fast: sig.fast, stage: stageMode, reactions: reactOn,
+        lost: sig.lost, fast: sig.fast, paused: !!pausedAt, stage: stageMode, reactions: reactOn,
         qna: qna.filter((x) => !x.answered).sort((a, b) => b.votes.size - a.votes.size).slice(0, 20).map((x) => ({ id: x.id, text: x.text, votes: x.votes.size })),
         quizzes: quizList,
         quiz: run ? { title: run.quiz.title, exam: !!run.exam, phase: run.phase, qi: run.qi, n: run.quiz.questions.length, text: q ? q.text : '', type: q ? q.type : '', answered: run.phase === 'self' ? Object.values(run.sp || {}).filter((x) => x.submitted).length : q ? (q.type === 'ideas' ? (run.ideas[q.id] || []).length : Object.keys(run.answers[q.id] || {}).length) : 0 } : null,
@@ -969,7 +997,7 @@
     }
 
     // re-send timer info to phones every second while a timed question runs
-    const tickAll = setInterval(() => { if (run && run.phase === 'q' && curQ() && curQ().time > 0) pushAud(); }, 1000);
+    const tickAll = setInterval(() => { if (run && run.phase === 'q' && !run.held && !pausedAt && curQ() && curQ().time > 0) pushAud(); }, 1000);
 
     return {
       join, leave, data, remote, summary, signals, pick, startQuiz,
@@ -981,6 +1009,7 @@
       recheck() { if (H.roster.on()) Object.values(P).forEach((p) => { if (p.name && !(p.sid && H.roster.has(p.sid))) { p.name = ''; p.sid = ''; p.conns.forEach((id) => { const c = net.conns.get(id); if (c) net.send(c, { t: 'badid', elsewhere: H.course.name(lesson.course) }); }); } }); changed(); },
       toggleReactions: () => { reactOn = !reactOn; H.settings.set('showReactions', reactOn); changed(); },
       reactionsOn: () => reactOn,
+      paused: () => !!pausedAt, togglePause: () => pausePhones(!pausedAt),
       groupsOn: () => grpOn,
       toggleGroups() {
         grpMemo.at = 0;

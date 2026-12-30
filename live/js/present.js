@@ -84,9 +84,10 @@
       onError: (e) => console.warn('net', e),
     });
 
+    let wasPaused = false;
     const live = H.live.create({
       net, wrap, lesson, getCode: () => code,
-      onChange: () => { pushRemote(); updateBadge(); },
+      onChange: () => { pushRemote(); updateBadge(); if (live && live.paused() !== wasPaused) { wasPaused = live.paused(); refreshToolbar(); } },
       onStart: () => announce(),
     });
 
@@ -131,6 +132,7 @@
       sessBadge.title = t('sessionTip');
       const sig = live.signals();
       signals.innerHTML = '';
+      if (live.paused()) signals.append(h('button.sig.warn.paused-sig', { on: { click: () => live.togglePause() } }, '⏸ Phones paused · Resume'));
       if (sig.hands) signals.append(h('span.sig', { title: t('handsUp') }, '✋ ' + sig.hands));
       if (sig.lost) signals.append(h('span.sig.warn', { title: t('paceLost') }, '😵 ' + sig.lost));
       if (sig.fast) signals.append(h('span.sig.warn', { title: t('paceFast') }, '🐢 ' + sig.fast));
@@ -521,7 +523,7 @@
             lab('✏️', 'Draw', 'Drawing tools', () => { if (drawing) { S.drawOpen = false; setTool('none'); refreshToolbar(); } else { S.drawOpen = true; setTool('pen'); refreshToolbar(); } }, drawing ? 'on' : ''),
             lab('⏱', 'Timer', t('timer'), timerMenu)),
           h('div.tb-group',
-            lab('🧠', 'Quiz', t('quiz'), () => live.openQuiz()), lab('💡', 'Activities', 'Riddles, rebus puzzles and games', openActs), lab('🎲', 'Pick', t('randomPicker'), () => live.pick()), lab('📱', 'Join', t('session'), openSession)),
+            lab('🧠', 'Quiz', t('quiz'), () => live.openQuiz()), lab('💡', 'Activities', 'Riddles, rebus puzzles and games', openActs), lab('🎲', 'Pick', t('randomPicker'), () => live.pick()), lab(live.paused() ? '▶' : '⏸', live.paused() ? 'Resume' : 'Pause', live.paused() ? 'Students can use their phones again' : 'Pause students’ phones, so they look at you', () => live.togglePause(), live.paused() ? 'on' : ''), lab('📱', 'Join', t('session'), openSession)),
           h('div.tb-group',
             lab('⋯', 'More', 'More tools', (e) => morePop(e.currentTarget)), lab('⛶', 'Full', t('fullScreen'), fullscreen), lab('✕', 'Exit', t('exit'), exit))));
     }
