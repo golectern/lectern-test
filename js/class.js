@@ -7,7 +7,8 @@
   const when = (t) => (t ? new Date(t).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
   const local = (t) => { if (!t) return ''; const d = new Date(t - new Date(t).getTimezoneOffset() * 60000); return d.toISOString().slice(0, 16); };
   const tight = (g) => L.clean(g).toUpperCase().replace(/\s+/g, ''), nl = (s) => esc(s).replace(/\n/g, '<br>');
-  const TABS = { tasks: 'Assignments', news: 'Announcements', private: 'Private<span class="big-only"> messages</span>', exit: 'Exit tickets', words: 'Words', care: 'Who needs help' };
+  const WP = !!window.LecternWordsPage, B = window.LecternBank; if (!WP && location.hash === '#words') { location.replace('words.html#words'); return; }      // the word lists moved to Activities
+  const TABS = WP ? { bank: 'Word bank', words: 'My word lists', who: 'Students' } : { tasks: 'Assignments', news: 'Announcements', private: 'Private<span class="big-only"> messages</span>', exit: 'Exit tickets', care: 'Who needs help' };
   const VAN = { '': 'Stays until you delete it', read: 'Disappears once it has been read', day: 'Disappears one day after it is read' };
   const REP = { '': 'No replies', private: 'Private replies, only you see them', class: 'Class comments, everyone sees them', both: 'The student chooses: private or class' };
   const seenKey = 'lectern-talk-seen', seen = () => { try { return JSON.parse(localStorage.getItem(seenKey)) || {}; } catch (e) { return {}; } }, fresh = (n) => (n.said || []).filter((x) => x > (seen()[n.id] || 0)).length;
@@ -18,10 +19,10 @@
 
   const CHIP_KEY = 'lectern-comments', RUB = { Writing: [['Content', 5], ['Organisation', 5], ['Vocabulary', 5], ['Grammar', 5]], Speaking: [['Fluency', 5], ['Pronunciation', 5], ['Vocabulary', 5], ['Grammar', 5]] };
   let chipsLoaded = false, chipEdit = false, V = null, wkey = '';
-  const FN = { tasks: 'teacherTasks', exit: 'teacherExits', words: 'teacherWordSets', care: 'teacherCare' };
+  const FN = { tasks: 'teacherTasks', exit: 'teacherExits', words: 'teacherWordSets', who: 'teacherDailyWords', care: 'teacherCare' };
   const NEED = { absent: 3, missing: 2, mark: 50 }, needKey = 'lectern-need', need = () => { try { return Object.assign({}, NEED, JSON.parse(localStorage.getItem(needKey))); } catch (e) { return NEED; } };
   let X = null, xview = 'q', names = true, xkey = '', xtimer = 0, start = location.hash === '#exit-new'; if (start) history.replaceState(null, '', '#exit');
-  let D, tab = TABS[location.hash.slice(1)] ? location.hash.slice(1) : 'tasks', cid = '', list = null, W = null, at = -1, err = '', filter = 'all';
+  let D, tab = TABS[location.hash.slice(1)] ? location.hash.slice(1) : WP ? 'bank' : 'tasks', cid = '', list = null, W = null, at = -1, err = '', filter = 'all';
   const load = () => { try { const r = localStorage.getItem(CLASS); D = r ? L.checkData(JSON.parse(r)) : window.sampleData(); } catch (e) { D = window.sampleData(); } };
   load(); addEventListener('storage', (e) => { if (e.key === CLASS) load(); });
   { let k = ''; try { k = localStorage.getItem('lectern-course'); } catch (e) { /* storage blocked */ } cid = D.courses.some((c) => c.id === k) ? k : D.ui.course && D.courses.some((c) => c.id === D.ui.course) ? D.ui.course : D.courses[0] ? D.courses[0].id : ''; }
@@ -48,18 +49,35 @@
   // ---------- frame ----------
   function draw() {
     const c = course();
-    $('#top').innerHTML = '<button class="btn icon menu" data-act="menu" aria-label="Open menu"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><h1>Work and messages</h1>' + (c ? '<div class="where"><select data-chg="course" aria-label="Course">' + D.courses.map((x) => '<option value="' + esc(x.id) + '"' + (x.id === cid ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('') + '</select></div>' : '');
+    $('#top').innerHTML = '<button class="btn icon menu" data-act="menu" aria-label="Open menu"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>' + (WP ? '<a class="btn" href="activities.html">‹ Activities</a><h1>Daily words</h1>' : '<h1>Work and messages</h1>') + (c ? '<div class="where"><select data-chg="course" aria-label="Course">' + D.courses.map((x) => '<option value="' + esc(x.id) + '"' + (x.id === cid ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('') + '</select></div>' : '');
     if (!c) { $('#main').innerHTML = empty('Add your first course to begin.', '<a class="btn pri" href="index.html#list">Open class list</a>'); return; }
     if (W) { $('#main').innerHTML = workPage(); return; }
     if (X) { $('#main').innerHTML = exitPage(); return; }
     if (V) { $('#main').innerHTML = wordPage(); return; }
     $('#main').innerHTML = '<div class="stack"><div class="row between"><div class="seg" role="group" aria-label="Show">' + Object.keys(TABS).map((k) => '<button data-act="tab" data-k="' + k + '" class="' + (k === tab ? 'on' : '') + '" aria-pressed="' + (k === tab) + '">' + TABS[k] + '</button>').join('') + '</div>' +
-      (tab === 'care' ? '' : '<button class="btn pri" data-act="new">' + { tasks: 'New assignment', news: 'New announcement', private: 'New message', exit: 'New exit ticket', words: 'New word list' }[tab] + '</button>') + '</div>' +
+      (/^(care|bank|who)$/.test(tab) ? '' : '<button class="btn pri" data-act="new">' + { tasks: 'New assignment', news: 'New announcement', private: 'New message', exit: 'New exit ticket', words: 'New word list' }[tab] + '</button>') + '</div>' +
       (window.LecternApi.online ? '' : '<p class="note"><span><b>Practice mode.</b> Students can see these on their own phones after Lectern is online.</span></p>') +
       (err ? empty(esc(err), '<button class="btn" data-act="again">Try again</button>') : !list ? '<div class="card empty"><p>Loading…</p></div>' : PAGE[tab]()) + '</div>';
     { const on = $('main .seg .on'); if (on && on.offsetLeft + on.offsetWidth > on.parentNode.clientWidth) on.parentNode.scrollLeft = on.offsetLeft - 20; }
   }
+  // ---------- the academic word bank ----------
+  let find = '', showing = -1, plain = false; const opened = {};
+  const say = (t) => { try { const u = new SpeechSynthesisUtterance(t); u.lang = 'en-GB'; u.rate = 0.9; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch (e) { /* no voice here */ } };
+  const more = (w) => (w.c ? '<p class="small"><b>Often used with</b> ' + esc(w.c) + '</p>' : '') + (w.f ? '<p class="small"><b>Word family</b> ' + esc(w.f) + '</p>' : '');
+  const bankRow = (w) => '<li class="bw"><div><h3>' + esc(w.w) + ' <small class="muted">/' + esc(w.p) + '/ ' + B.KIND[w.k] + '</small></h3><p>' + esc(w.m) + '</p><p class="muted">' + esc(w.x) + '</p>' + more(w) + '</div><div class="row"><button class="btn" data-act="say" data-i="' + w.i + '" aria-label="Listen to ' + esc(w.w) + '">Listen</button><button class="btn" data-act="show" data-i="' + w.i + '">Show on screen</button></div></li>';
+  function bankList() {
+    const f = L.clean(find).toLowerCase(), hit = f ? B.words.filter((w) => (w.w + ' ' + w.f + ' ' + w.m).toLowerCase().includes(f)).sort((a, b) => b.w.startsWith(f) - a.w.startsWith(f)) : null;
+    return hit ? (hit.length ? '<div class="card"><p class="muted small">' + plural(hit.length, 'word') + '</p><ul class="bws">' + hit.slice(0, 60).map(bankRow).join('') + '</ul></div>' : empty('No word found.'))
+      : B.sets.map((s) => '<details class="card bset" data-set="' + s.id + '"' + (opened[s.id] ? ' open' : '') + '><summary><b>' + esc(s.name) + '</b><span class="chip">' + s.level + '</span><span class="muted small">' + plural(s.words.length, 'word') + '</span></summary>' + (opened[s.id] ? bankSet(s) : '') + '</details>').join('');
+  }
+  const bankSet = (s) => '<div class="row"><button class="btn" data-act="from-bank" data-k="' + s.id + '">Give these words to a class</button></div><ul class="bws">' + s.words.map(bankRow).join('') + '</ul>';
+  /** One word, large, for the class. */
+  function bigWord() {
+    const w = B.words[showing]; dialog('<div class="bigword"><p class="muted">' + (w === B.today() ? 'Word of the day' : esc(B.sets.find((s) => s.id === w.t).name)) + '</p><h2>' + esc(w.w) + '</h2><p class="muted">/' + esc(w.p) + '/ ' + B.KIND[w.k] + '</p>' + (plain ? '<p class="mean">' + esc(w.m) + '</p><p>' + esc(w.x) + '</p>' + more(w) : '<button class="btn pri" data-act="mean">Show the meaning</button>') +
+      '<div class="row"><button class="btn" data-act="step" data-n="-1">‹ Previous</button><button class="btn" data-act="say" data-i="' + w.i + '">Listen</button><button class="btn" data-act="step" data-n="1">Next ›</button><button class="btn" data-act="close">Close</button></div></div>'); }
   const PAGE = {
+    bank: () => { const w = B.today(); return '<section class="hero"><div><h2>' + esc(w.w) + '</h2><p>Word of the day: ' + esc(w.m) + '.</p></div><div class="row"><button class="btn" data-act="show" data-i="' + w.i + '">Show on screen</button></div></section><p class="muted">' + B.words.length + ' academic words in ' + B.sets.length + ' topics, from upper-intermediate (B2) to advanced (C1). Students find them on their phones under Daily words. They choose how many new words they learn each day and turn on their own reminders.</p><input type="search" data-inp="find" placeholder="Find a word" aria-label="Find a word" value="' + esc(find) + '"><div class="stack" id="bankList">' + bankList() + '</div>'; },
+    who: () => { const did = list.filter((r) => r.last).sort((a, b) => b.days - a.days || b.known - a.known), none = list.filter((r) => !r.last); return !list.length ? empty('There are no students in this course yet.') : '<div class="card stack">' + meter(did.length, list.length, 'have practised') + '<ul class="xa">' + did.map((r) => '<li class="carer"><div><b dir="auto">' + esc(r.name) + '</b><small class="muted" dir="auto">' + plural(r.days, 'day') + ' in the last week · last ' + when(r.last) + (r.goal ? ' · goal ' + r.goal + ' a day' : '') + '</small></div>' + pill('P', r.known + ' of ' + r.started + ' known well') + '</li>').join('') + none.map((r) => '<li class="carer"><b dir="auto">' + esc(r.name) + '</b>' + pill('', 'Not yet') + '</li>').join('') + '</ul><p class="small muted">“Known well” means three good answers on different days.</p></div>'; },
     tasks: () => (!list.length ? empty('No assignments in this course yet. Students can send text, a link or files, and you mark them here.') : '<div class="cards">' + list.map((t) => '<article class="card wk"><header><h2 dir="auto">' + esc(t.title) + '</h2>' + (t.open ? '' : pill('', 'Hidden')) + (t.toMark ? pill('L', t.toMark + ' to mark') : '') + '</header>' +
       '<p class="muted small">' + esc(gname(t.group)) + (t.due ? ' · ' + (t.due < Date.now() ? 'Was due ' : 'Due ') + when(t.due) : ' · No end date') + (t.outOf ? ' · Out of ' + t.outOf : '') + '</p>' +
       '<div class="meter" role="img" aria-label="' + t.sent + ' of ' + t.total + ' sent"><i style="width:' + (t.total ? t.sent / t.total * 100 : 0) + '%"></i></div><p class="small"><b>' + t.sent + '</b> of ' + t.total + ' sent</p>' +
@@ -101,9 +119,9 @@
     return { words, bad };
   }
   const wordNote = () => { const e = $('#wNote'); if (!e) return; const r = readWords($('#dlg [name=words]').value); e.textContent = plural(r.words.length, 'word') + ' ready' + (r.bad.length ? '. Without a meaning: ' + r.bad.slice(0, 3).join(', ') + (r.bad.length > 3 ? '…' : '') : ''); };
-  function wordDlg(x) {
-    wkey = Math.random().toString(36).slice(2) + Date.now().toString(36); const t = x ? x.words.map((w) => [w.w, w.m].concat(w.x ? [w.x] : []).join(' | ')).join('\n') : '';
-    dialog('<form data-form="words" data-id="' + esc(x ? x.id : '') + '"><h2>' + (x ? 'Edit word list' : 'New word list') + '</h2><p class="muted small" dir="auto">' + esc(course().name) + '</p><label class="f">Title<input type="text" name="title" dir="auto" maxlength="120" required value="' + esc(x ? x.title : '') + '" placeholder="Unit 3: Travel"></label><label class="f">Words, one on each line<textarea name="words" data-inp="words" dir="auto" rows="9" required placeholder="journey | a trip from one place to another | The journey takes two hours.">' + esc(t) + '</textarea></label><p class="small muted">Write the word, its meaning and an example (optional), with | between them. You can also paste two or three columns from Excel.</p><p class="small" id="wNote" role="status"></p><label class="f">For' + groupSel(x ? x.group : 'ALL') + '</label>' + sw('open', x ? x.open : true, 'Students can see it', '') + foot(x ? 'Save' : 'Create') + '</form>'); wordNote();
+  function wordDlg(x, from) {
+    wkey = Math.random().toString(36).slice(2) + Date.now().toString(36); const t = x ? x.words.map((w) => [w.w, w.m].concat(w.x ? [w.x] : []).join(' | ')).join('\n') : from ? from.words.map((w) => [w.w, w.m, w.x].join(' | ')).join('\n') : '';
+    dialog('<form data-form="words" data-id="' + esc(x ? x.id : '') + '"><h2>' + (x ? 'Edit word list' : 'New word list') + '</h2><p class="muted small" dir="auto">' + esc(course().name) + '</p><label class="f">Title<input type="text" name="title" dir="auto" maxlength="120" required value="' + esc(x ? x.title : from ? from.name : '') + '" placeholder="Unit 3: Travel"></label><label class="f">Words, one on each line<textarea name="words" data-inp="words" dir="auto" rows="9" required placeholder="journey | a trip from one place to another | The journey takes two hours.">' + esc(t) + '</textarea></label><p class="small muted">Write the word, its meaning and an example (optional), with | between them. You can also paste two or three columns from Excel.</p><p class="small" id="wNote" role="status"></p><label class="f">For' + groupSel(x ? x.group : 'ALL') + '</label>' + sw('open', x ? x.open : true, 'Students can see it', '') + foot(x ? 'Save' : 'Create') + '</form>'); wordNote();
   }
   function wordPage() {
     const t = V.set, hard = V.words.map((c) => Object.assign({}, c, t.words.find((w) => w.i === c.i), { n: c.right + c.wrong })).sort((a, b) => (b.n ? b.wrong / b.n : -1) - (a.n ? a.wrong / a.n : -1) || b.n - a.n), did = V.rows.filter((r) => r.last), none = V.rows.filter((r) => !r.last);
@@ -213,7 +231,7 @@
     },
     async words(f, d) {
       const x = readWords(f.words.value); if (x.bad.length) throw new Error('No meaning on this line: ' + x.bad[0]);
-      await ask('teacherSaveWords', { id: d.id, key: wkey, course: cid, title: f.title.value, group: f.group.value, words: x.words, open: f.open.checked }); closeDlg(); toast(d.id ? 'Saved' : 'Word list created'); refresh();
+      await ask('teacherSaveWords', { id: d.id, key: wkey, course: cid, title: f.title.value, group: f.group.value, words: x.words, open: f.open.checked }); closeDlg(); toast(d.id ? 'Saved' : 'Word list created'); if (tab !== 'words') { tab = 'words'; history.replaceState(null, '', '#words'); list = null; } refresh();
     },
     async reply(f, d) { await ask('teacherReplyNotice', d.id, { sid: d.sid, text: f.text.value }); toast('Sent'); await ACT.talk({ id: d.id }); },
     async mark(f, d, how) {
@@ -226,7 +244,7 @@
   const theFile = (r, fid) => ask('teacherTaskFile', W.task.id, r.sid, fid);
   const ACT = {
     menu() { $('#rail').classList.add('open'); $('#shade').classList.add('open'); }, close: closeDlg, again: refresh,
-    tab(d) { tab = d.k; start = false; history.replaceState(null, '', '#' + tab); list = null; refresh(); }, new() { if (tab === 'tasks') taskDlg(); else if (tab === 'exit') exitDlg(); else if (tab === 'words') wordDlg(); else if (tab === 'private' && !students().length) toast('There are no students in this course yet.'); else noteDlg(); },
+    tab(d) { tab = d.k; start = false; history.replaceState(null, '', '#' + tab); list = had[cid + tab] || null; refresh(); }, new() { if (tab === 'tasks') taskDlg(); else if (tab === 'exit') exitDlg(); else if (tab === 'words') wordDlg(); else if (tab === 'private' && !students().length) toast('There are no students in this course yet.'); else noteDlg(); },
     edit(d) { taskDlg(list.find((t) => t.id === d.id)); }, 'edit-note'(d) { noteDlg(list.find((n) => n.id === d.id)); },
     'del-task'(d) { confirm('Delete this assignment?', 'This also deletes the work and files that students sent, and their marks. It cannot be undone.', 'Delete assignment', 'del-task-go', d.id); },
     async 'del-task-go'(d) { await ask('teacherDeleteTask', d.id); closeDlg(); toast('Assignment deleted'); refresh(); },
@@ -244,6 +262,7 @@
     },
     async 'del-talk'(d) { await ask('teacherDeleteTalk', d.cid); await ACT.talk({ id: d.id }); toast('Deleted'); },
     async work(d) { filter = 'all'; [W] = await Promise.all([ask('teacherTaskWork', d.id), loadChips()]); draw(); scrollTo(0, 0); }, back() { W = null; list = null; refresh(); }, filter(d) { filter = d.k; draw(); }, mark(d) { markDlg(+d.i); },
+    say(d) { say(B.words[d.i - 1].w); }, show(d) { showing = d.i - 1; plain = false; bigWord(); }, mean() { plain = true; bigWord(); }, step(d) { showing = (showing + +d.n + B.words.length) % B.words.length; plain = false; bigWord(); }, 'from-bank'(d) { if (course()) wordDlg(null, B.sets.find((s) => s.id === d.k)); },
     write(d) { noteDlg(null, d.sid); }, 'edit-words'(d) { wordDlg(list.find((x) => x.id === d.id)); }, async words(d) { V = await ask('teacherWordReport', d.id); draw(); scrollTo(0, 0); }, wordsets() { V = null; list = null; refresh(); },
     'del-words'(d) { confirm('Delete this word list?', 'This also deletes what students have practised in it. It cannot be undone.', 'Delete', 'del-words-go', d.id); }, async 'del-words-go'(d) { await ask('teacherDeleteWords', d.id); closeDlg(); toast('Deleted'); refresh(); },
     async exit(d) { await openExit(d.id); }, exits() { X = null; clearTimeout(xtimer); list = null; refresh(); }, xview(d) { xview = d.k; draw(); }, names() { names = !names; draw(); },
@@ -265,11 +284,13 @@
     sheet() { excel([['Student ID', 'Name', 'Group', 'Sent', 'Late', 'Mark' + (W.task.outOf ? ' / ' + W.task.outOf : '')].concat((W.task.rubric || []).map((c) => c.n + ' / ' + c.p), ['Comment'])].concat(W.rows.map((r) => [r.sid, r.name, r.group, r.work ? when(r.work.at) : 'Not sent', r.work && r.work.late ? 'Late' : '', r.mark === null ? '' : r.mark].concat((W.task.rubric || []).map((c, i) => (r.parts ? r.parts[i] : '')), [r.comment]))), [12, 30, 10, 22, 8, 10].concat((W.task.rubric || []).map(() => 14), [60]), 'Marks', W.task.title + ' marks'); },
   };
   let turn = 0, synced = false;
+  const had = {};
   async function refresh() {
     const me = ++turn; err = ''; draw(); if (!cid) return;
     try {
+      if (tab === 'bank') { list = B.sets; draw(); return; }                  // works without signing in
       if (!synced) { await window.LecternSync.now(await window.LecternSync.token()); synced = true; load(); }
-      const r = await ask(FN[tab] || 'teacherNotices', cid); if (me !== turn) return; list = r;
+      const r = await ask(FN[tab] || 'teacherNotices', cid); if (me !== turn) return; list = had[cid + tab] = r;
     } catch (e) { if (me !== turn) return; err = e.message; }
     draw(); if (start && list && tab === 'exit') { start = false; const o = list.find((x) => x.open); if (o) safely(null, () => openExit(o.id)); else exitDlg(); }
   }
@@ -279,7 +300,8 @@
   document.addEventListener('change', (e) => { if (e.target.dataset.chg === 'course') { cid = e.target.value; try { localStorage.setItem('lectern-course', cid); } catch (x) { /* storage blocked */ } W = X = V = null; list = null; refresh(); } if (e.target.dataset.chg === 'need') { const n = need(), v = Number(e.target.value); if (v > 0) { n[e.target.dataset.k] = v; try { localStorage.setItem(needKey, JSON.stringify(n)); } catch (x) { /* storage blocked */ } draw(); } }
     if (e.target.dataset.chg === 'crit' && e.target.value !== '') { $('#crits').innerHTML = critSets()[+e.target.value][1].map(([n, p]) => critHtml(n, p)).join(''); e.target.value = ''; critSum(); }
     if (e.target.name === 'to') { const n = $$('#dlg [name=to]:checked').length; $('#toN').textContent = n ? plural(n, 'student') + ' chosen. Each gets a separate copy.' : 'Each student gets a separate copy and does not see the others.'; } });
-  document.addEventListener('input', (e) => { if (e.target.dataset.inp === 'words') wordNote(); if (e.target.name === 'cp') critSum(); if (e.target.name === 'part') sumParts(); if (e.target.dataset.inp === 'who') { const q = e.target.value.toLowerCase(); $$('#dlg .picklist label').forEach((l) => { l.hidden = !l.dataset.n.includes(q); }); } });
-  addEventListener('hashchange', () => { let k = location.hash.slice(1); if (k === 'exit-new') { k = 'exit'; tab = ''; start = true; history.replaceState(null, '', '#exit'); } if (TABS[k] && k !== tab) { tab = k; W = X = V = null; list = null; refresh(); } });
+  document.addEventListener('toggle', (e) => { const k = e.target.dataset && e.target.dataset.set; if (!k) return; const s = B.sets.find((x) => x.id === k); opened[k] = e.target.open; if (e.target.open && !e.target.querySelector('ul')) e.target.insertAdjacentHTML('beforeend', bankSet(s)); }, true);
+  document.addEventListener('input', (e) => { if (e.target.dataset.inp === 'find') { find = e.target.value; $('#bankList').innerHTML = bankList(); } if (e.target.dataset.inp === 'words') wordNote(); if (e.target.name === 'cp') critSum(); if (e.target.name === 'part') sumParts(); if (e.target.dataset.inp === 'who') { const q = e.target.value.toLowerCase(); $$('#dlg .picklist label').forEach((l) => { l.hidden = !l.dataset.n.includes(q); }); } });
+  addEventListener('hashchange', () => { let k = location.hash.slice(1); if (k === 'exit-new') { k = 'exit'; tab = ''; start = true; history.replaceState(null, '', '#exit'); } if (!WP && k === 'words') { location.replace('words.html#words'); return; } if (TABS[k] && k !== tab) { tab = k; W = X = V = null; list = null; refresh(); } });
   refresh();
 })();

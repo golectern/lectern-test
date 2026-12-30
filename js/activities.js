@@ -79,7 +79,7 @@
   }
   function left(k) { return items(k).filter((x) => !usedOn(usedId(k, x.id))).length; }
   function hub() {
-    return '<div class="stack"><section class="hero"><div><h2>Something quick for ' + esc(cls()) + '?</h2><p>Lectern picks one this class has not seen yet.</p></div><div class="row"><button class="btn" data-act="random" data-k="riddles">Random riddle</button><button class="btn" data-act="random" data-k="rebus">Random rebus</button></div></section><section class="tiles rows">' +
+    return '<div class="stack"><section class="hero"><div><h2>Something quick for ' + esc(cls()) + '?</h2><p>Lectern picks one this class has not seen yet.</p></div><div class="row"><button class="btn" data-act="random" data-k="riddles">Random riddle</button><button class="btn" data-act="random" data-k="rebus">Random rebus</button></div></section><section class="tiles rows">' + (EMBED ? '' : '<a class="tile" href="words.html">' + ic('<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11M9 8h6"/>') + '<b>Daily words</b><span class="small muted">400 academic words, a word of the day, and your own word lists</span><span class="tags"><i>Whole class</i><i>Phones</i></span></a>') +
       ORDER.map((k) => '<button class="tile" data-act="open" data-k="' + k + '">' + ic(k) + '<b>' + KIND[k].many + '</b><span class="small muted">' + KIND[k].sub + '</span><span class="tags">' + KIND[k].tag.map((t) => '<i>' + t + '</i>').join('') + '</span>' + (k === 'board' ? '' : '<span class="small left">' + left(k) + ' new for this class</span>') + '</button>').join('') + '</section></div>';
   }
   const NAMES = ['Countries', 'Languages'], topicOk = (x) => !ui.topic || (ui.topic === '*words' ? !NAMES.includes(x.topic) : x.topic === ui.topic);

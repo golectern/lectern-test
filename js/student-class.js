@@ -12,7 +12,7 @@
 
   // ---------- the home page: one list, or collections ----------
   const ICO = { words: '<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11M9 8h6"/>', quiz: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13l2 2 4-4"/>', tasks: '<path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/>', news: '<path d="M4 10v4h3l8 4V6L7 10zM18.5 9.5a4 4 0 0 1 0 5"/>', private: '<path d="M4 6h16v11H9l-5 4z"/>', live: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>', marks: '<path d="M5 20V10M12 20V4M19 20v-7"/>', bell: '<path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/>', att: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4M16 3v4M8.5 13.5l2.5 2.5 4.5-5"/>' };
-  const NAME = { quiz: 'Quizzes', tasks: 'Assignments', news: 'Announcements', private: 'Messages', live: 'Live class', words: 'Words', marks: 'Marks', att: 'Attendance', bell: 'Notifications' };
+  const NAME = { quiz: 'Quizzes', tasks: 'Assignments', news: 'Announcements', private: 'Messages', live: 'Live class', words: 'Daily words', marks: 'Marks', att: 'Attendance', bell: 'Notifications' };
   const chip = (k) => '<span class="stu-chip k-' + k + '"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true">' + ICO[k] + '</svg></span>', pill = (s) => (s ? '<span class="pill ' + s[0] + '">' + s[1] + '</span>' : '');
   const EMPTY = { notices: [], tasks: [], attendance: [] }; let failed = false;
   let view = get('lectern-stu-view') === 'tiles' ? 'tiles' : 'list', sec = '';
@@ -43,7 +43,7 @@
   const group = (h, l) => (l.length ? '<h3 class="stu-lab">' + h + '</h3><div class="card stu-list">' + l.map(row).join('') + '</div>' : '');
   function drawMain() {
     heading();
-    const all = rows(), has = { marks: !!$('myMarks').innerHTML, att: (K || EMPTY).attendance.length > 0, words: ((K || EMPTY).words || []).length > 0 }, extra = ['words', 'live', 'marks', 'att'].filter((k) => has[k] !== false);
+    const all = rows(), has = { marks: !!$('myMarks').innerHTML, att: (K || EMPTY).attendance.length > 0, words: !!window.LecternBank && !window.LecternTry }, extra = ['words', 'live', 'marks', 'att'].filter((k) => has[k] !== false);
     if (view === 'list') {
       const todo = all.filter((r) => r.todo), rest = all.filter((r) => !r.todo);
       $('cwAll').innerHTML = (todo.length ? group('To do now', todo) : !K || exitsNow().length ? '' : '<div class="card stu-calm"><p>You have nothing to do now.</p></div>') + group('Everything else', rest) + group('More', extra.map((k) => ({ k, go: k, name: NAME[k] })));
@@ -249,6 +249,10 @@
   }
   document.addEventListener('visibilitychange', () => { if (!document.hidden && K) look(); });
   function fromLink() { const m = /[#&]in=(\d{4})/.exec(location.hash); if (m) { code = m[1]; history.replaceState(null, '', location.pathname + location.search); } return !!m; }
+  let wantWords = false; const toWords = () => { if (location.hash !== '#words') return false; history.replaceState(null, '', location.pathname + location.search); return true; };
+  if (toWords()) wantWords = true;          // opened from a word reminder
+  const openWords = () => { if (H && H.token() && K && sec !== 'words' && !$('v-home').classList.contains('hidden') && $('overlay').classList.contains('hidden')) go('words'); };
+  addEventListener('hashchange', () => { if (toWords()) openWords(); });
   fromLink(); addEventListener('hashchange', () => { if (fromLink() && H && H.token()) { H.show('v-home'); refresh().catch(() => {}); } });
   window.LecternStudentClass = {
     init(host) { H = host; window.LecternWords.init(host);
@@ -256,9 +260,9 @@
       $('btnBig').onclick = () => { const on = !document.documentElement.classList.contains('big-text'); put('lectern-stu-big', on ? '1' : null); big(on); };
       document.addEventListener('click', (e) => { if (!e.target.closest('#btnMore, #moreMenu')) menu(false); });
       document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('moreMenu').hidden) { menu(false); $('btnMore').focus(); } });
-      if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('message', (e) => { if (e.data && e.data.lectern === 'new' && H.token() && !$('v-home').classList.contains('hidden') && $('overlay').classList.contains('hidden')) H.reload(); }); document.querySelectorAll('[data-view]').forEach((b) => { b.onclick = () => { view = b.dataset.view; put('lectern-stu-view', view); drawMain(); }; }); $('cwBack').onclick = () => { if (sec === 'words') { window.LecternWords.stop(); window.LecternWords.send(); } sec = ''; draw(); scrollTo(0, 0); }; },
+      if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('message', (e) => { if (e.data && e.data.lectern === 'words') openWords(); if (e.data && e.data.lectern === 'new' && H.token() && !$('v-home').classList.contains('hidden') && $('overlay').classList.contains('hidden')) H.reload(); }); document.querySelectorAll('[data-view]').forEach((b) => { b.onclick = () => { view = b.dataset.view; put('lectern-stu-view', view); drawMain(); }; }); $('cwBack').onclick = () => { if (sec === 'words') { window.LecternWords.stop(); window.LecternWords.send(); } sec = ''; draw(); scrollTo(0, 0); }; },
     redraw() { drawMain(); place(); },
-    async home() { failed = false; P.keep(H.call, H.token(), H.sid()).then((now) => { if (now && K) { drawMain(); bell(); } }); const tk = H.token(); try { await refresh(); } catch (e) { if (H.token() !== tk) return; if (!H.sessionError(e) && !K) { failed = true; drawMain(); } } clearTimeout(timer); timer = setTimeout(look, 40000); },
+    async home() { failed = false; P.keep(H.call, H.token(), H.sid()).then((now) => { if (now && K) { drawMain(); bell(); } }); const tk = H.token(); try { await refresh(); if (wantWords) { wantWords = false; go('words'); } } catch (e) { if (H.token() !== tk) return; if (!H.sessionError(e) && !K) { failed = true; drawMain(); } } clearTimeout(timer); timer = setTimeout(look, 40000); },
     clear() { menu(false); window.LecternWords.clear(); K = null; tickets = {}; thanks = {}; exitLook = ''; exitBusy = false; exitRun++; task = null; files = []; busy = false; if ($('cwAsk')) $('cwAsk').remove(); sec = ''; place(); code = ''; clearTimeout(timer); ['cwLive', 'cwBell', 'cwIn', 'cwExit', 'cwAll', 'cwNews', 'cwPriv', 'cwTasks', 'cwAtt', 'v-note', 'v-task'].forEach((i) => { $(i).innerHTML = ''; }); try { if (navigator.clearAppBadge) navigator.clearAppBadge().catch(() => {}); } catch (e) { /* no badges here */ } },
   };
 })();

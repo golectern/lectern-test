@@ -20,14 +20,14 @@
   function password() {
     return asking = asking || new Promise((ok, no) => {
       const d = document.createElement('dialog'); d.className = 'signin';
-      d.innerHTML = '<form><h2>Teacher sign-in</h2><p class="muted">Your students\u2019 messages, assignments and check-in are kept online.</p><label class="f">Password<input type="password" autocomplete="current-password" required></label><p class="err" role="alert"></p><div class="row between"><button type="button" class="btn">Cancel</button><button class="btn pri">Sign in</button></div></form>';
+      d.innerHTML = '<form><h2>Teacher sign-in</h2><p class="muted">Your students\u2019 messages, assignments and check-in are kept online.</p><input type="text" name="username" autocomplete="username" value="Lectern teacher" hidden><label class="f">Password<input type="password" autocomplete="current-password" required></label>' + window.LecternStay.box() + '<p class="err" role="alert"></p><div class="row between"><button type="button" class="btn">Cancel</button><button class="btn pri">Sign in</button></div></form>';
       document.body.append(d); d.showModal();
-      const f = d.querySelector('form'), i = d.querySelector('input'), end = (fn, v) => { asking = null; d.close(); d.remove(); fn(v); };
+      const f = d.querySelector('form'), i = d.querySelector('[type=password]'), end = (fn, v) => { asking = null; d.close(); d.remove(); fn(v); };
       d.querySelector('[type=button]').onclick = () => end(no, new Error('Sign in to use this.')); d.oncancel = (e) => { e.preventDefault(); end(no, new Error('Sign in to use this.')); };
       f.onsubmit = async (e) => {
         e.preventDefault(); e.stopPropagation(); const b = f.querySelector('.pri'); b.disabled = true;
         let dev = localStorage.getItem('lx_dev'); if (!dev) { dev = Math.random().toString(36).slice(2) + Date.now().toString(36); localStorage.setItem('lx_dev', dev); }
-        try { const r = await api.call('teacherLogin', i.value, dev); sessionStorage.setItem('lx_tt', r.token); end(ok, r.token); } catch (x) { f.querySelector('.err').textContent = x.message; i.value = ''; i.focus(); b.disabled = false; }
+        try { const r = await api.call('teacherLogin', i.value, dev); sessionStorage.setItem('lx_tt', r.token); window.LecternStay.after(r.token, d.querySelector('[data-stay]').checked); end(ok, r.token); } catch (x) { f.querySelector('.err').textContent = x.message; i.value = ''; i.focus(); b.disabled = false; }
       };
     });
   }
@@ -38,7 +38,9 @@
     async token(again) {
       if (again) sessionStorage.removeItem('lx_tt');
       if (!api.online) return this.signIn();
-      return sessionStorage.getItem('lx_tt') || password();
+      const t = sessionStorage.getItem('lx_tt'); if (t) return t;
+      if (window.LecternStay.on()) { try { return await window.LecternStay.resume(); } catch (e) { if (!/SESSION_EXPIRED/.test(e.message)) throw e; } }
+      return password();
     },
     /** Calls a teacher function, and signs in again if the session has ended. */
     async ask(fn, ...args) {

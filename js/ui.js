@@ -148,7 +148,7 @@
         '<a class="tile" href="live/index.html">' + ic('live') + '<b>Slides and live</b><span class="small muted">Present, phone remote, live quizzes</span></a>' +
         '<a class="tile" href="activities.html">' + ic('acts') + '<b>Activities</b><span class="small muted">Riddles, rebus puzzles and games</span></a>' +
         '<a class="tile" href="exams.html">' + ic('exams') + '<b>Quizzes and exams</b><span class="small muted">Write, open, mark and release</span></a>' +
-        '<a class="tile" href="class.html">' + ic('work') + '<b>Work and messages</b><span class="small muted">Assignments, messages, word lists, who needs help</span></a></div></section></div>';
+        '<a class="tile" href="class.html">' + ic('work') + '<b>Work and messages</b><span class="small muted">Assignments, messages, exit tickets, who needs help</span></a></div></section></div>';
     },
 
     att() {
@@ -218,6 +218,7 @@
         '<div class="row"><button class="btn pri" data-act="backup">Download backup</button><button class="btn" data-act="restore">Restore backup</button></div></section>' +
         '<section class="card stack"><h2>Excel records</h2><p class="muted">For the chosen course' + (course() ? ': ' + esc(course().name) : '') + '.</p><div class="row"><button class="btn" data-act="att-file"' + (course() ? '' : ' disabled') + '>Attendance package</button><button class="btn" data-act="excel"' + (course() ? '' : ' disabled') + '>Participation points</button></div></section>' +
         '<section class="card stack"><h2>Students\u2019 phones</h2><p class="muted">' + (server() ? 'Lectern is connected online. Students can take quizzes on their own phones.' : 'Not connected yet. Quizzes work on this computer only, as practice. To connect, put your Apps Script address in <b>config.js</b>.') + '</p><label class="sw"><input type="checkbox" data-chg="kurdish"' + (localStorage.getItem('lectern-ku') === '1' ? ' checked' : '') + '><span>Students can choose Kurdish (<bdi>کوردی</bdi>)<small>When this is off, students see only English and no language button.</small></span></label>' + (course() ? '<label class="sw"><input type="checkbox" data-chg="share"' + (D.share[D.ui.course] ? ' checked' : '') + '><span>Students in ' + esc(course().name) + ' can see their own attendance<small>Each student sees only their own numbers.</small></span></label>' : '') + '<div class="row"><a class="btn" href="student.html" target="_blank" rel="noopener">Open the student page</a></div></section>' +
+        (server() ? '<section class="card stack"><h2>Teacher sign-in</h2><p class="muted">' + (window.LecternStay.on() ? 'You stay signed in on this device. Each time you use Lectern, this continues for another 90 days.' : 'This device asks for your password. To change that, tick “Keep me signed in” the next time you sign in.') + '</p><div id="stays"></div><div class="row">' + (window.LecternStay.on() ? '<button class="btn" data-act="stay-off">Sign out on this device</button>' : '') + '<button class="btn" data-act="stay-list">See my devices</button></div></section>' : '') +
         '<section class="card stack"><h2>Clear everything</h2><p class="muted">Removes every course, student, quiz and record from this browser. Slides are kept.</p><div class="row"><button class="btn bad" data-act="wipe">Clear all data</button></div></section></div>';
     },
   };
@@ -391,6 +392,12 @@
         download(c + ' participation ' + day() + '.xlsx', X.write(wb, { type: 'array', bookType: 'xlsx' }), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
       } catch (e) { toast(e.message); }
     },
+    async 'stay-off'() { await window.LecternStay.off(); draw(); toast('Signed out on this device'); },
+    async 'stay-list'() {
+      let l; try { l = await window.LecternSync.ask('teacherStays', window.LecternStay.key()); } catch (e) { return toast(/^Unknown request/.test(e.message) ? 'This needs the new online script.' : e.message); }
+      const box = $('#stays'); if (box) box.innerHTML = l.length ? '<ul class="stays">' + l.map((s) => '<li><b>' + esc(s.name) + '</b><span class="small muted">' + (s.here ? 'This device · ' : '') + 'last used ' + nice(day(new Date(s.at))) + '</span></li>').join('') + '</ul><button class="btn bad" data-act="stay-clear">Sign out on all devices</button>' : '<p class="small">No device stays signed in.</p>';
+    },
+    async 'stay-clear'() { try { await window.LecternSync.ask('teacherStayClear'); } catch (e) { return toast(e.message); } await window.LecternStay.off(); draw(); toast('Signed out on all devices'); },
     'demo-clear'() { ask('Clear the invented students?', 'You will start with an empty Lectern and add your own courses.', 'Clear', 'wipe'); },
     wipe() { ask('Clear all data?', 'This removes every course, student, quiz and record from this browser. Slides are kept. Download a backup first if you may need them.', 'Clear all data', 'wipe'); },
   };

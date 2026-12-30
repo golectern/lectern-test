@@ -210,7 +210,7 @@
       { label: 'Assignments', run: () => { location.href = base + 'class.html#tasks'; } },
       { label: 'Announcements', run: () => { location.href = base + 'class.html#news'; } },
       { label: 'Private messages', run: () => { location.href = base + 'class.html#private'; } },
-      { label: 'Word lists', run: () => { location.href = base + 'class.html#words'; } },
+      { label: 'Daily words: word bank and word lists', run: () => { location.href = base + 'words.html'; } },
       { label: 'Students who need help', run: () => { location.href = base + 'class.html#care'; } },
       { label: 'Exit ticket', run: () => { location.href = base + 'class.html#exit'; } },
       { label: 'Class list', run: () => { location.href = base + 'index.html#list'; } },

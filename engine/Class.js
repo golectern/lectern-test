@@ -12,7 +12,8 @@ const CLASS_SHEETS = {
   Exits:       ['ID', 'Course', 'Group', 'Q1', 'Q2', 'At', 'Until'],
   ExitAnswers: ['ID', 'SID', 'At', 'A1', 'A2'],
   WordSets:    ['ID', 'Course', 'Group', 'Title', 'Words', 'Open', 'At'],
-  WordWork:    ['ID', 'SID', 'At', 'CID', 'Right', 'Wrong']
+  WordWork:    ['ID', 'SID', 'At', 'CID', 'Right', 'Wrong'],
+  WordPlan:    ['SID', 'At', 'Goal', 'Topic', 'Tz', 'Day', 'Remind', 'Endpoint', 'P256', 'Auth']
 };
 const CHECKIN_SLOT = 60000;                 // the code on the screen changes every minute
 const FILE_MB = 10, FILE_MAX = 5;           // for each file; files in one submission
@@ -534,8 +535,8 @@ function wordRows_(id) {
 function wordState_(rows) {
   const o = {};
   rows.forEach(function (r) {
-    r.right.forEach(function (w) { const x = o[w] || { b: 0, d: 0 }; if (r.at >= x.d) { x.b = Math.min(5, x.b + 1); x.d = r.at + WORD_WAIT[x.b] * 36e5; } o[w] = x; });
-    r.wrong.forEach(function (w) { o[w] = { b: 0, d: r.at }; });
+    r.right.forEach(function (w) { const x = o[w] || { b: 0, d: 0, f: r.at }; if (r.at >= x.d) { x.b = Math.min(5, x.b + 1); x.d = r.at + WORD_WAIT[x.b] * 36e5; } o[w] = x; });
+    r.wrong.forEach(function (w) { o[w] = { b: 0, d: r.at, f: o[w] ? o[w].f : r.at }; });
   });
   return o;
 }
@@ -561,7 +562,7 @@ function teacherSaveWords(token, x) {
     if (old) writeRow_(T, Object.assign(old, v, { Title: title })); else add_('WordSets', Object.assign({ ID: key, Course: course, At: Date.now() }, v));
     stamp_(); return { id: old ? str_(old.ID) : key, fresh: v.Open && !was };
   });
-  if (out.fresh) tell_(course, group, 'New words to practise: ' + title.slice(1));
+  if (out.fresh && typeof pushWords_ === 'function') { try { pushWords_(pushClass_(course, group), 'New words from your teacher: ' + title.slice(1), course); } catch (e) { console.warn('push', String(e)); } }      // only phones with word reminders
   return { id: out.id };
 }
 function teacherDeleteWords(token, id) {
@@ -587,20 +588,85 @@ function teacherWordReport(token, id) {
 function wordsFor_(places) { return tb_('WordSets').rows.filter(function (r) { return bool_(r.Open) && placeFor_(places, r); }).map(function (r) { return { id: str_(r.ID), title: plain_(r.Title) }; }); }
 function studentWords(token) {
   const auth = studentAuth_(token), places = places_(auth), me = auth.sid.toUpperCase(), rows = wordRows_('').filter(function (r) { return r.sid === me; });
-  return { now: Date.now(), sets: tb_('WordSets').rows.filter(function (r) { return bool_(r.Open) && placeFor_(places, r); }).map(function (r) { const o = wordsOut_(r); return { id: o.id, title: o.title, course: placeFor_(places, r).name, at: o.at, words: o.words, state: wordState_(rows.filter(function (x) { return x.id === o.id; })) }; }).sort(function (a, b) { return b.at - a.at; }) };
+  const bank = rows.filter(function (r) { return r.id === BANK; }), hours = {}; rows.forEach(function (r) { hours[Math.floor(r.at / 36e5)] = true; }); const plan = wordPlans_().who[me] || {};
+  return { now: Date.now(), goal: plan.goal || 5, topic: plan.topic || '', state: wordState_(bank), hours: Object.keys(hours).map(Number), sets: tb_('WordSets').rows.filter(function (r) { return bool_(r.Open) && placeFor_(places, r); }).map(function (r) { const o = wordsOut_(r); return { id: o.id, title: o.title, course: placeFor_(places, r).name, at: o.at, words: o.words, state: wordState_(rows.filter(function (x) { return x.id === o.id; })) }; }).sort(function (a, b) { return b.at - a.at; }) };
 }
 /** x: { key, right: [word numbers], wrong: [...] }: one short practice. */
 function studentSendWords(token, id, x) {
-  const auth = studentAuth_(token), set = wordSet_(id).r, key = str_(x && x.key).replace(/[^a-z0-9]/gi, '').slice(0, 40), k = 'wd:' + auth.sid.toUpperCase() + ':' + key;
-  if (!placeFor_(places_(auth), set)) throw new Error('This word list is for another class.');
-  const known = {}; parse_(set.Words, []).forEach(function (w) { known[w.i] = true; });
-  const pick = function (l) { const had = {}; return (Array.isArray(l) ? l : []).slice(0, 200).map(Number).filter(function (n) { if (!known[n] || had[n]) return false; had[n] = true; return true; }); };
+  const auth = studentAuth_(token), bank = str_(id) === BANK, set = bank ? null : wordSet_(id).r, key = str_(x && x.key).replace(/[^a-z0-9]/gi, '').slice(0, 40), k = 'wd:' + auth.sid.toUpperCase() + ':' + key;
+  if (!bank && !placeFor_(places_(auth), set)) throw new Error('This word list is for another class.');
+  const known = {}; if (!bank) parse_(set.Words, []).forEach(function (w) { known[w.i] = true; });
+  const pick = function (l) { const had = {}; return (Array.isArray(l) ? l : []).slice(0, 200).map(Number).filter(function (n) { if (!(bank ? n > 0 && n <= 3000 && n % 1 === 0 : known[n]) || had[n]) return false; had[n] = true; return true; }); };
   const wrong = pick(x && x.wrong), right = pick(x && x.right).filter(function (n) { return wrong.indexOf(n) < 0; });
   if (!key || (!right.length && !wrong.length) || cache_().get(k)) return { ok: true };
+  if (!SpreadsheetApp.getActive().getSheetByName('WordWork')) withLock_(function () { tb_('WordWork', true); });
   add_('WordWork', { ID: str_(id), SID: auth.sid, At: Date.now(), CID: key, Right: long_(right.join(','), 2000), Wrong: long_(wrong.join(','), 2000) });
   cache_().put(k, '1', CACHE_SEC);
   return { ok: true };
 }
+
+// ── Daily words: the academic word bank (js/words-bank.js), a goal for each day, and reminders of their own ──
+const BANK = 'bank', GOALS = [3, 5, 10, 15, 20];
+/** The newest row counts: of a student for the goal, and of a phone for its reminders. */
+function wordPlans_() {
+  const who = {}, phone = {};
+  tb_('WordPlan').rows.forEach(function (r) {
+    const sid = str_(r.SID), e = str_(r.Endpoint); if (sid !== '-') who[sid.toUpperCase()] = { goal: Number(r.Goal) || 5, topic: str_(r.Topic) };
+    if (!e) return; if (sid === '-') delete phone[e]; else phone[e] = { sid: sid, tz: Number(r.Tz) || 0, day: Number(r.Day), remind: Number(r.Remind), endpoint: e, p256: str_(r.P256), auth: str_(r.Auth) };
+  });
+  return { who: who, phone: phone };
+}
+/** x: { goal, topic, tz: minutes from UTC, day, remind: an hour from 0 to 23, or -1 for off, sub: this phone, off: an address that stops }. */
+function studentWordPlan(token, x) {
+  const auth = studentAuth_(token), hour = function (v) { const n = Number(v); return v !== null && v !== '' && n >= 0 && n <= 23 && n % 1 === 0 ? n : -1; }; x = x || {};
+  if (!SpreadsheetApp.getActive().getSheetByName('WordPlan')) withLock_(function () { tb_('WordPlan', true); });
+  const all = wordPlans_(), old = all.who[auth.sid.toUpperCase()], goal = GOALS.indexOf(Number(x.goal)) > -1 ? Number(x.goal) : x.goal === undefined && old ? old.goal : 5, topic = x.topic === undefined && old ? old.topic : str_(x.topic).replace(/[^a-z]/g, '').slice(0, 20), day = hour(x.day), remind = hour(x.remind);
+  if (x.off) {                                            // signing out, or both reminders switched off: only the student's own phone
+    const had = all.phone[str_(x.off)]; if (had && same_(had.sid, auth.sid)) add_('WordPlan', { SID: '-', At: Date.now(), Goal: '', Topic: '', Tz: '', Day: '', Remind: '', Endpoint: str_(x.off), P256: '-', Auth: '-' });
+    return { ok: true };
+  }
+  const row = { SID: auth.sid, At: Date.now(), Goal: goal, Topic: topic, Tz: Math.max(-840, Math.min(840, Math.round(Number(x.tz) || 0))), Day: day, Remind: remind, Endpoint: '', P256: '', Auth: '' };
+  if (x.sub && (day >= 0 || remind >= 0)) { if (typeof pushPhone_ !== 'function') throw new Error('This phone cannot receive notifications.'); const s = pushPhone_(x.sub); row.Endpoint = s.endpoint; row.P256 = s.p256; row.Auth = s.auth; }
+  const ph = all.phone[row.Endpoint];
+  if (row.Endpoint ? !(ph && same_(ph.sid, auth.sid) && ph.day === day && ph.remind === remind && ph.tz === row.Tz && ph.p256 === row.P256 && old && old.goal === goal && old.topic === topic) : !(old && old.goal === goal && old.topic === topic)) add_('WordPlan', row);
+  return { ok: true };
+}
+/** For the teacher: who practises, how often, and how many words each one knows well. */
+function teacherDailyWords(token, course) {
+  teacherAuth_(token);
+  const by = {}, plans = wordPlans_().who, week = Date.now() - 7 * 864e5; wordRows_('').forEach(function (r) { (by[r.sid] = by[r.sid] || []).push(r); });
+  return people_(str_(course).toUpperCase(), 'ALL').map(function (p) {
+    const l = by[p.sid.toUpperCase()] || [], st = wordState_(l.filter(function (r) { return r.id === BANK; })), days = {}, plan = plans[p.sid.toUpperCase()]; l.forEach(function (r) { if (r.at > week) days[Math.floor(r.at / 864e5)] = true; });
+    const ks = Object.keys(st); return Object.assign(p, { goal: plan ? plan.goal : null, days: Object.keys(days).length, last: l.length ? l[l.length - 1].at : null, started: ks.length, known: ks.filter(function (w) { return st[w].b >= 3; }).length });
+  });
+}
+
+// ── "Keep me signed in" for the teacher ──
+// The device keeps a long secret key; here only its fingerprint is kept. A new password ends every one of them.
+const STAY_MS = 90 * 864e5, STAY_MAX = 10;
+function print_(s) { return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, s, Utilities.Charset.UTF_8).map(function (b) { return ((b + 256) % 256).toString(16).padStart(2, '0'); }).join(''); }
+function stays_() {
+  const p = PropertiesService.getScriptProperties(), now = print_('stay:' + p.getProperty('TEACHER_PASSWORD')).slice(0, 16);
+  return parse_(p.getProperty('cw:stay'), []).filter(function (s) { return s.p === now && s.at > Date.now() - STAY_MS; });
+}
+function keepStays_(l) { PropertiesService.getScriptProperties().setProperty('cw:stay', JSON.stringify(l)); }
+function teacherStay(token, name) {
+  teacherAuth_(token); const key = newToken_();
+  withLock_(function () { keepStays_(stays_().sort(function (a, b) { return b.at - a.at; }).slice(0, STAY_MAX - 1).concat([{ k: print_(key), n: str_(name).slice(0, 40), at: Date.now(), p: print_('stay:' + PropertiesService.getScriptProperties().getProperty('TEACHER_PASSWORD')).slice(0, 16) }])); });
+  return { key: key };
+}
+/** A new session for a device that stayed signed in. Every use keeps it going for another 90 days. */
+function teacherResume(key) {
+  const k = str_(key).length === 64 ? print_(str_(key)) : '', mine = k && stays_().find(function (s) { return s.k === k; });
+  if (!mine) throw new Error('Please sign in with your password again.');
+  if (mine.at < Date.now() - 864e5) withLock_(function () { keepStays_(stays_().map(function (s) { if (s.k === k) s.at = Date.now(); return s; })); });
+  const token = newToken_(); cache_().put('t:' + token, '1', SESSION_SEC);
+  return { token: token };
+}
+/** Signing out here. The key itself shows who is asking. */
+function teacherStayOff(key) { const k = print_(str_(key)); withLock_(function () { keepStays_(stays_().filter(function (s) { return s.k !== k; })); }); return { ok: true }; }
+function teacherStays(token, key) { teacherAuth_(token); const k = print_(str_(key)); return stays_().map(function (s) { return { name: s.n, at: s.at, here: s.k === k }; }).sort(function (a, b) { return b.at - a.at; }); }
+function teacherStayClear(token) { teacherAuth_(token); withLock_(function () { keepStays_([]); }); return { ok: true }; }
 
 // ── A student's own attendance, only while the teacher shares it ──
 /** data: { studentId: [classes held, present, late, absent, excused] }; null stops sharing. */

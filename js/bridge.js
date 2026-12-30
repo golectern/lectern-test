@@ -4,7 +4,7 @@
   'use strict';
   const server = /^https:\/\/script\.google\.com\/|^http:\/\/(127\.0\.0\.1|localhost)[:/]/.test((window.LECTERN || {}).server || '') ? window.LECTERN.server : '';
   // Safe to send again if the connection fails: repeating them changes nothing
-  const REPEAT = /^(student\w+|startQuiz|saveAnswers|submitQuiz|teacher(Login|Quizzes|Board|Detail|QuizInfo|Questions|Lesson|Note|Bank|Roster|Courses|ClassList|MarksInfo|Analysis|AiPack|Gradebook|MarksExcel|Export|Template|Slips|Notices|NoticeReads|NoticeTalk|DeleteTalk|SetLive|Tasks|TaskWork|TaskFile|CheckinStatus|StopCheckin|OpenExit|CloseExit|Exits|ExitAnswers|Comments|SaveComments|Care|SaveWords|WordSets|WordReport|ShareAttendance|SaveTaskMarks))$/;
+  const REPEAT = /^(student\w+|startQuiz|saveAnswers|submitQuiz|teacher(Login|Quizzes|Board|Detail|QuizInfo|Questions|Lesson|Note|Bank|Roster|Courses|ClassList|MarksInfo|Analysis|AiPack|Gradebook|MarksExcel|Export|Template|Slips|Notices|NoticeReads|NoticeTalk|DeleteTalk|SetLive|Tasks|TaskWork|TaskFile|CheckinStatus|StopCheckin|OpenExit|CloseExit|Exits|ExitAnswers|Comments|SaveComments|Care|SaveWords|WordSets|WordReport|DailyWords|Stay|Resume|StayOff|Stays|StayClear|ShareAttendance|SaveTaskMarks))$/;
   const BUSY = 'The connection is busy or lost. Please try again.';
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -40,7 +40,30 @@
     if (fn === 'teacherExport' && args[3] === 'pdf') { const b = atob(r.b64); return { print: true, html: new TextDecoder().decode(Uint8Array.from(b, (c) => c.charCodeAt(0))) }; }
     return r;
   }
-  const call = (fn, ...args) => (server ? online(fn, args) : local(fn, JSON.parse(JSON.stringify(args.map((a) => (a === undefined ? null : a))))));
+  // "Keep me signed in" for the teacher: this device keeps a secret key and gets a new session with it when the old one ends
+  const KEY = 'lectern-stay', WANT = 'lectern-stay-want', EXPIRED = 'SESSION_EXPIRED', swap = {};
+  const get = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } }, put = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { /* storage blocked */ } };
+  const tab = (v) => { try { sessionStorage.setItem('lx_tt', v); } catch (e) { /* storage blocked */ } };
+  let resuming = null;
+  function resume() {
+    return resuming = resuming || online('teacherResume', [get(KEY)]).then((r) => { tab(r.token); return r.token; }, (e) => { if (e.message === BUSY) throw e; put(KEY, null); throw new Error(EXPIRED); }).finally(() => { resuming = null; });
+  }
+  async function teacher(fn, args) {
+    const first = args[0], now = () => { let t = first; while (swap[t]) t = swap[t]; return t; }, used = now();
+    try { return await online(fn, [used].concat(args.slice(1))); }
+    catch (e) { if (e.message !== EXPIRED || !get(KEY)) throw e; if (now() === used) { const t = await resume(); if (now() === used && t !== used) swap[used] = t; } return online(fn, [now()].concat(args.slice(1))); }
+  }
+  const phone = () => /iPhone|iPad|Android|Mobile/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform || ''));
+  const device = () => { const u = navigator.userAgent, o = /iPhone/.test(u) ? 'iPhone' : /iPad/.test(u) || (/Mac/.test(u) && navigator.maxTouchPoints > 1) ? 'iPad' : /Android/.test(u) ? 'Android' : /Windows/.test(u) ? 'Windows' : /Mac/.test(u) ? 'Mac' : 'Device'; return o + ', ' + (/Edg/.test(u) ? 'Edge' : /SamsungBrowser/.test(u) ? 'Samsung Internet' : /Firefox|FxiOS/.test(u) ? 'Firefox' : /Chrome|CriOS/.test(u) ? 'Chrome' : 'Safari'); };
+  window.LecternStay = {
+    on: () => !!(server && get(KEY)), key: () => get(KEY) || '', resume,
+    /** The choice under the password. On a phone it is ticked at first; on a computer it may be a shared one in a classroom. */
+    box: () => '<label class="stayme"><input type="checkbox" data-stay' + ((get(WANT) || (phone() ? '1' : '0')) === '1' ? ' checked' : '') + '><span>Keep me signed in on this device<small>Not on a shared classroom computer</small></span></label>',
+    /** After signing in with the password. An older online script does not know this yet: then nothing changes. */
+    async after(token, on) { put(WANT, on ? '1' : '0'); const old = get(KEY); if (old) { put(KEY, null); online('teacherStayOff', [old]).catch(() => {}); } if (on) try { put(KEY, (await online('teacherStay', [token, device()])).key); } catch (e) { /* asks again next time */ } },
+    off() { const k = get(KEY); put(KEY, null); try { sessionStorage.removeItem('lx_tt'); } catch (e) { /* storage blocked */ } return k ? online('teacherStayOff', [k]).catch(() => {}) : Promise.resolve(); },
+  };
+  const call = (fn, ...args) => (server ? (/^teacher(?!Login$|Resume$|StayOff$)/.test(fn) ? teacher(fn, args) : online(fn, args)) : local(fn, JSON.parse(JSON.stringify(args.map((a) => (a === undefined ? null : a))))));
 
   window.LecternApi = { server, online: !!server, call };
   const chain = (ok, bad) => new Proxy({}, { get: (_, k) => k === 'withSuccessHandler' ? (f) => chain(f, bad) : k === 'withFailureHandler' ? (f) => chain(ok, f) : (...a) => {

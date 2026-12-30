@@ -228,7 +228,9 @@
   <div class="card narrow">
     <div class="brand"><img src="icons/lectern-l.svg" width="36" height="36" alt=""><div>Quizzes and exams</div></div>
     <label class="fld" for="pw">Password</label>
+    <input type="text" name="username" autocomplete="username" value="Lectern teacher" hidden>
     <input id="pw" type="password" autocomplete="current-password">
+    <div id="stayBox"></div>
     <button id="btnLogin" class="btn block">Sign in</button>
     <div id="loginErr" class="err"></div>
   </div>
@@ -384,16 +386,17 @@
   }
 
   // login
+  $('stayBox').innerHTML = window.LecternStay.box();
   $('btnLogin').onclick = function () {
     var b = this; busy(b, true); $('loginErr').textContent = '';
     var dev = null;
     try { dev = localStorage.getItem('lx_dev'); if (!dev) { dev = Math.random().toString(36).slice(2) + Date.now().toString(36); localStorage.setItem('lx_dev', dev); } } catch (e) {}
     call('teacherLogin', $('pw').value, dev || '').then(function (r) {
-      S.token = r.token; store('lx_tt', r.token); $('pw').value = ''; return start();
+      S.token = r.token; store('lx_tt', r.token); $('pw').value = ''; window.LecternStay.after(r.token, document.querySelector('[data-stay]').checked); return start();
     }).catch(function (e) { $('loginErr').textContent = e; }).then(function () { busy(b, false); });
   };
   $('pw').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('btnLogin').click(); });
-  $('btnLogout').onclick = function () { stopAuto(); S.token = null; store('lx_tt', null); $('v-main').classList.add('hidden'); $('v-login').classList.remove('hidden'); };
+  $('btnLogout').onclick = function () { stopAuto(); window.LecternStay.off(); S.token = null; store('lx_tt', null); $('v-main').classList.add('hidden'); $('v-login').classList.remove('hidden'); };
 
   function start() {
     return window.LecternSync.now(S.token).catch(function () {}).then(function () { return call('teacherQuizzes', S.token); }).then(function (d) {
@@ -2166,7 +2169,13 @@
   // On this computer you are signed in automatically; online, your password is asked for
   if (!window.LecternApi.online) { $('btnLogout').classList.add('hidden'); $('modeNote').hidden = false; $('modeNote').innerHTML = '<b>Practice mode.</b> Quizzes are saved in this browser. Students can take them on their own phones after Lectern is connected online.'; $('v-login').classList.add('hidden');
     window.LecternSync.signIn().then(function (t) { S.token = t; return start(); }).catch(function (e) { $('v-login').classList.remove('hidden'); $('loginErr').textContent = e.message || e; });
-  } else { var saved = load('lx_tt'); if (saved) { S.token = saved; start(); } }
+  } else {
+    var saved = load('lx_tt'), again = function () {      // this device stayed signed in: no password
+      $('btnLogin').disabled = true; $('loginErr').textContent = ''; $('btnLogin').textContent = 'Signing in…';
+      window.LecternStay.resume().then(function (t) { S.token = t; return start(); }).catch(function (e) { e = String(e.message || e); $('loginErr').textContent = /SESSION_EXPIRED/.test(e) ? 'Please sign in with your password again.' : e; }).then(function () { $('btnLogin').disabled = false; $('btnLogin').textContent = 'Sign in'; });
+    };
+    if (saved) { S.token = saved; start(); } else if (window.LecternStay.on()) again();
+  }
 })();
 </script>
 </body>
