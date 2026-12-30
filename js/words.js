@@ -7,7 +7,7 @@
   const get = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }, put = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* storage blocked */ } };
   const mix = (l) => { const a = l.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   const plain = (s) => String(s).toLowerCase().normalize('NFC').replace(/[\u2018\u2019]/g, "'").replace(/[.,!?;:"\u201c\u201d]/g, '').replace(/\s+/g, ' ').trim();
-  let H = null, D = null, now = null, busy = false, memory = [], run = 0, extra = 0, extraDay = '', group = '', level = '', find = ''; const opened = {}, B = window.LecternBank, P = window.LecternPush, V = window.LecternSay, GOALS = [1, 2, 3, 5];
+  let H = null, D = null, now = null, busy = false, memory = [], run = 0, extra = 0, extraDay = '', group = '', level = '', find = ''; const opened = {}, B = window.LecternBank, P = window.LecternPush, V = window.LecternSay, X = window.LecternDict, GOALS = [1, 2, 3, 5];
   const box = () => 'lx_wd_' + H.sid(), wait = () => 'lx_wq_' + H.sid(), queue = () => get(wait()) || memory;
   const keep = (l) => { memory = l; put(wait(), l.length ? l : null); };
   function count(set, right, wrong, at) {
@@ -82,7 +82,7 @@
   }
   function bank() {
     if (!group) { const t = B.set(D.topic); group = t ? t.group : /^(acad|idioms)$/.test(D.topic) ? D.topic : 'common'; level = t && t.group === 'common' ? t.level : B.LEVELS[D.topic.toUpperCase()] ? D.topic.toUpperCase() : 'B1'; }
-    return '<div class="card wd"><details data-d="bank"' + (opened.bank ? ' open' : '') + '><summary>Word bank</summary><div class="wd"><input type="search" id="wdFind" class="own" dir="auto" autocomplete="off" autocapitalize="none" aria-label="Find a word" placeholder="' + (document.documentElement.lang === 'ckb' ? 'وشەیەک بدۆزەرەوە' : 'Find a word') + '" value="' + esc(find) + '"><div class="wd" id="wdBank">' + inBank() + '</div></div></details></div>';
+    return '<div class="card wd"><details data-d="bank"' + (opened.bank ? ' open' : '') + '><summary>Word bank</summary><div class="wd"><input type="search" id="wdFind" class="own" dir="auto" autocomplete="off" autocapitalize="none" aria-label="Find a word" placeholder="' + (document.documentElement.lang === 'ckb' ? 'وشەیەک بدۆزەرەوە' : 'Find a word') + '" value="' + esc(find) + '"><div class="wd" id="wdBank">' + inBank() + '</div>' + (V.any ? '<p><a href="audio/credits.html" target="_blank" rel="noopener">About the voices</a></p>' : '') + '</div></details></div>';
   }
   const fill = (d) => { const e = d.querySelector('[data-in]'), t = B.set(d.dataset.t); if (e && !e.innerHTML) { e.innerHTML = (t.id === D.topic ? '' : '<button type="button" class="btn ghost" data-lt="' + t.id + '">Learn this topic first</button>') + t.words.map(rowOf).join(''); const b = e.querySelector('[data-lt]'); if (b) b.onclick = () => { b.remove(); choose({ topic: t.id }); }; } };
   function bankOn() {
@@ -93,7 +93,7 @@
   function list(loading, err) {
     const wait = queue().length;
     $('cwWords').innerHTML = '<h2>Daily words</h2>' + (err ? '<div class="card"><p class="err" role="alert">' + err + '</p></div>' : loading || !D ? '<p class="muted" role="status">Loading…</p>' : (D.bank ? today() : '')) +
-      (D && !err ? (D.sets.length ? '<h3 class="stu-lab">From your teacher</h3>' + lists() : '') + (D.bank ? plan() + bank() : '') : '') +
+      (D && !err ? '<div class="card wd"><h3 style="font-size:1.15rem">Dictionary</h3>' + X.box() + '</div>' + (D.sets.length ? '<h3 class="stu-lab">From your teacher</h3>' + lists() : '') + (D.bank ? plan() + bank() : '') : '') +
       (wait ? '<p class="muted" role="status">Saved on this phone. It will be sent when the connection is back.</p>' : '');
     const all = (q, f) => $('cwWords').querySelectorAll(q).forEach(f), on = (id, f) => { if ($(id)) $(id).onclick = f; };
     all('[data-w]', (b) => { b.onclick = () => start(D.sets[+b.dataset.w]); }); on('wdGo', () => start(D.bank)); on('wdMore', () => { extra = more() + D.goal; extraDay = dayKey(Date.now()); start(D.bank); });
@@ -126,7 +126,7 @@
   function page(html) {
     $('cwWords').innerHTML = '<div class="wd-bar" role="progressbar" aria-label="Words" aria-valuenow="' + now.at + '" aria-valuemax="' + now.steps.length + '"><i style="width:' + now.at / now.steps.length * 100 + '%"></i></div><div class="card wd" style="margin-top:14px">' + html + '</div>'; scrollTo(0, 0);
   }
-  const about = (w, short) => (w.k ? '<p class="own muted" dir="ltr">' + (w.p ? '/' + esc(w.p) + '/ ' : '') + B.KIND[w.k] + '</p>' : '') + (short ? '' : '<p class="own" dir="auto">' + esc(w.m) + '</p>') + (w.x ? '<p class="own muted" dir="auto">' + esc(w.x) + '</p>' : '') + (w.c ? '<div><b>' + (w.k === 'idiom' ? 'When to use it' : 'Often used with') + '</b><p class="own" dir="ltr">' + esc(w.c) + '</p></div>' : '') + (w.f ? '<div><b>Word family</b><p class="own" dir="ltr">' + esc(w.f) + '</p></div>' : '');
+  const about = (w, short) => (w.k ? '<p class="own muted" dir="ltr">' + (w.p ? '/' + esc(w.p) + '/ ' : '') + B.KIND[w.k] + '</p>' : '') + (short ? '' : '<p class="own" dir="auto">' + esc(w.m) + '</p>') + X.links(w.w) + (w.x ? '<p class="own muted" dir="auto">' + esc(w.x) + '</p>' : '') + (w.c ? '<div><b>' + (w.k === 'idiom' ? 'When to use it' : 'Often used with') + '</b><p class="own" dir="ltr">' + esc(w.c) + '</p></div>' : '') + (w.f ? '<div><b>Word family</b><p class="own" dir="ltr">' + esc(w.f) + '</p></div>' : '');
   const card = (w) => '<div class="wh"><h3 class="own" dir="auto">' + esc(w.w) + '</h3>' + V.btn(w.w, w.k ? w.i : 0) + '</div>' + about(w);
   const safe = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), LINE = '_____';
   /** The example with the word taken out, if the word is in it. */
@@ -145,12 +145,12 @@
   /** The words of an example that is short enough to put in order. */
   function parts4(w) { const l = (w.x || '').trim().split(/\s+/); return l.length > 3 && l.length < 10 && !/["“”]|[.!?…]\s/.test(w.x) && new Set(l.map(plain)).size > 3 ? l : null; }
   const pairs = (w) => { if (!w.k || !w.c || w.k === 'idiom') return ''; const l = w.c.split(',').map((x) => cut(x.trim(), w.w)).filter(Boolean); return l.length > 1 ? l.join(' · ') : ''; };
-  const spoken = (w) => /^[a-z][a-z' -]*$/i.test(w.w) && w.w.split(' ').length < 4 && (w.k || 'speechSynthesis' in window);
+  const spoken = (w) => V.has(w.w, w.k ? w.i : 0);
   /** After 0 to 5 good answers: which questions suit this word? One of them is taken, so practice does not always look the same. */
   const PLAN = { word: [['mean', 'pick'], ['gap', 'order'], ['hear'], ['free', 'order'], ['pair', 'hear'], ['free']], idiom: [['mean', 'pick'], ['fit'], ['gap'], ['order', 'gap'], ['fit', 'full'], ['full']] };
   function kind(t) {
     const w = t.w, idiom = w.k === 'idiom', st = now.s.state[w.i], can = { order: () => parts4(w), hear: () => spoken(w) && !now.quiet, pair: () => pairs(w), fit: () => w.s, mean: () => w.m }, l = t.type ? [t.type] : PLAN[idiom ? 'idiom' : 'word'][st ? st.b : 0].filter((k) => !can[k] || can[k]());
-    return l.length ? l[(w.i + now.salt) % l.length] : 'gap';
+    return l.length ? l[(w.i + now.salt) % l.length] : !idiom && pairs(w) ? 'pair' : 'gap';      // “pair” takes the place of listening
   }
   /** Other words that are clearly wrong here. */
   const wrongs = (w, far) => mix(now.s.words.filter((x) => x.i !== w.i && (!w.k || (like(x, w) && !near(x, w) && (!far || x.t !== w.t))) && plain(x.w) !== plain(w.w) && plain(x.m) !== plain(w.m))).slice(0, 3);

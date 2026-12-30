@@ -1,5 +1,5 @@
 /* Keeps Lectern working without internet. The name changes whenever any file changes. */
-const NAME = 'lectern-class-942e6ca7';
+const NAME = 'lectern-class-1c05b06f';
 const FILES = [
 "./",
 "activities.html",
@@ -97,7 +97,7 @@ self.addEventListener('notificationclick', (e) => {
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((l) => { const c = l.find((x) => x.url.includes('/student.html')); const go = e.notification.data === 'words' ? '#words' : ''; if (c) { if (go) c.postMessage({ lectern: 'words' }); return c.focus(); } return self.clients.openWindow(new URL('student.html' + go, self.registration.scope).href); }));
 });
 // Count VOICES up whenever sound files change, so phones do not keep the old ones.
-const VOICES = 'lectern-sound-3';
+const VOICES = 'lectern-sound-4';
 // The voices of the words: kept after the first time in a store of their own, and given in parts, as an iPhone asks for them
 async function sound(q) {
   const c = await caches.open(VOICES), u = q.url.split('?')[0]; let r = await c.match(u);
