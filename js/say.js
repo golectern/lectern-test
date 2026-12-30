@@ -36,18 +36,29 @@ window.LecternDict = (function () {
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
   const SITES = [
     ['Cambridge', (q) => 'https://dictionary.cambridge.org/search/direct/?datasetsearch=english&q=' + q],
-    ['Oxford', (q) => 'https://www.oxfordlearnersdictionaries.com/search/english/?q=' + q],
+    ['Oxford', (q) => 'https://www.oxfordlearnersdictionaries.com/search/english/?q=' + q, (w) => w.replace(/\bsomeone\b/gi, 'somebody')],      // Oxford writes “get on somebody's nerves”
     ['Merriam-Webster', (q) => 'https://www.merriam-webster.com/dictionary/' + q],
-  ];
+  ], KEY = 'lectern-dict';
+  /** The dictionary this person uses first; the others stay one tap away. */
+  const main = () => { try { const n = +localStorage.getItem(KEY); return SITES[n] ? n : 0; } catch (e) { return 0; } };
   /** Dictionaries list an idiom without its first “a”, “the” or “be”. */
   const clean = (w) => { const s = String(w).replace(/[\u2018\u2019]/g, "'").replace(/\s+/g, ' ').trim().slice(0, 80); return s.split(' ').length > 2 ? s.replace(/^(an?|the|be) /i, '') : s; };
-  const url = (k, w) => SITES[k][1](encodeURIComponent(clean(w)));
-  const links = (w) => '<div class="dict"><span>Full meaning, examples and pronunciation</span><div class="own" dir="ltr">' + SITES.map((s, k) => '<a class="btn ghost sm" target="_blank" rel="noopener noreferrer" href="' + esc(url(k, w)) + '">' + s[0] + '</a>').join('') + '</div></div>';
-  /** A box for any English word. Enter opens the first dictionary. */
-  const box = () => '<form class="lookup"><input type="search" class="own" dir="ltr" lang="en" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="80" aria-label="Look up any English word" placeholder="' + (document.documentElement.lang === 'ckb' ? 'هەر وشەیەکی ئینگلیزی بگەڕێ' : 'Look up any English word') + '"><div class="own" dir="ltr">' + SITES.map((s, k) => '<button class="btn' + (k ? ' ghost' : '') + '" value="' + k + '">' + s[0] + '</button>').join('') + '</div><p class="muted">These open in your browser and need internet.</p></form>';
+  const url = (k, w) => SITES[k][1](encodeURIComponent((SITES[k][2] || String)(clean(w))));
+  const link = (k, w) => '<a class="btn ghost sm" target="_blank" rel="noopener noreferrer" href="' + esc(url(k, w)) + '">' + SITES[k][0] + '</a>';
+  const inside = (w) => { const m = main(); return '<span>Full meaning, examples and pronunciation</span><div class="dict-row">' + '<span class="own" dir="ltr">' + link(m, w) + '</span><button type="button" class="btn ghost sm" data-dict-more>Other dictionaries</button><span class="own" dir="ltr" hidden>' + SITES.map((s, k) => (k === m ? '' : link(k, w))).join('') + '</span></div>'; };
+  const links = (w) => '<div class="dict" data-word="' + esc(w) + '">' + inside(w) + '</div>';
+  /** One box: it finds words of the bank (the page does that, x.attr is its mark) and opens any other word in the dictionary. */
+  const box = (x) => '<form class="lookup"><input type="search" ' + x.attr + ' value="' + esc(x.value || '') + '" class="own" dir="ltr" lang="en" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="80" aria-label="Find any English word" placeholder="' + (document.documentElement.lang === 'ckb' ? 'هەر وشەیەکی ئینگلیزی بدۆزەرەوە' : 'Find any English word') + '"><div><select class="own" dir="ltr" data-dict aria-label="My dictionary">' + SITES.map((s, k) => '<option value="' + k + '"' + (k === main() ? ' selected' : '') + '>' + s[0] + '</option>').join('') + '</select><button class="btn pri">Look up</button></div></form>';
   document.addEventListener('submit', (e) => {
     const f = e.target.closest && e.target.closest('.lookup'); if (!f) return; e.preventDefault(); const i = f.querySelector('input'); if (!i.value.trim()) { i.focus(); return; }
-    window.open(url(+((e.submitter && e.submitter.value) || 0), i.value), '_blank', 'noopener,noreferrer');
+    window.open(url(main(), i.value), '_blank', 'noopener,noreferrer');
   });
+  // Enter does not leave Lectern when the word is already on the page
+  document.addEventListener('keydown', (e) => { const i = e.key === 'Enter' && e.target.matches && e.target.matches('.lookup input') && e.target; if (i && i.form.dataset.hits === '1') { e.preventDefault(); i.blur(); } });
+  document.addEventListener('change', (e) => {
+    if (!e.target.matches || !e.target.matches('[data-dict]')) return; try { localStorage.setItem(KEY, e.target.value); } catch (err) { /* the choice lasts until the page closes */ }
+    document.querySelectorAll('.dict').forEach((d) => { d.innerHTML = inside(d.dataset.word); });
+  });
+  document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('[data-dict-more]'); if (b) { const n = b.nextElementSibling; n.hidden = false; b.remove(); n.querySelector('a').focus({ preventScroll: true }); } });
   return { url, links, box };
 })();

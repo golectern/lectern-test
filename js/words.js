@@ -74,27 +74,32 @@
   // ---------- the word bank: a kind of words, a level, a topic ----------
   const chip = (k, v, name, on) => '<button type="button" class="btn ghost sm" data-' + k + '="' + v + '" aria-pressed="' + on + '">' + name + '</button>';
   const rowOf = (w) => '<div class="wd bk">' + card(w) + '</div>';
+  /** Words of the bank that match what is written in the box. */
+  function hits() {
+    const f = plain(find); if (f.length < 2) return '';
+    const l = B.words.filter((w) => (w.w + ' ' + w.f + ' ' + w.m).toLowerCase().includes(f)).sort((a, b) => (b.w.toLowerCase() === f) - (a.w.toLowerCase() === f) || b.w.toLowerCase().startsWith(f) - a.w.toLowerCase().startsWith(f)).slice(0, 30);
+    return l.length ? l.map(rowOf).join('') : '<p class="muted">Not in the word bank. Look it up in the dictionary.</p>';
+  }
   function inBank() {
-    const f = plain(find), hit = f && B.words.filter((w) => (w.w + ' ' + w.f + ' ' + w.m).toLowerCase().includes(f)).sort((a, b) => (b.w.toLowerCase() === f) - (a.w.toLowerCase() === f) || b.w.toLowerCase().startsWith(f) - a.w.toLowerCase().startsWith(f)).slice(0, 30);
-    if (hit) return hit.length ? hit.map(rowOf).join('') : '<p class="muted">No word found.</p>';
     return '<div class="chips three" role="group" aria-label="Kind of words">' + B.GROUPS.map((g) => chip('bg', g[0], g[1].replace(' words', ''), g[0] === group)).join('') + '</div>' + (group === 'common' ? '<div class="chips" role="group" aria-label="Level">' + Object.keys(B.LEVELS).map((l) => chip('bl', l, '<span class="own" dir="ltr">' + l + '</span>', l === level)).join('') + '</div><p class="muted">' + B.LEVELS[level] + '</p>' : '') +
       B.sets.filter((t) => t.group === group && (group !== 'common' || t.level === level)).map((t) => { const k = known(t.words, D.bank.state); return '<details class="bt" data-t="' + t.id + '"' + (opened[t.id] ? ' open' : '') + '><summary><span class="own" dir="ltr">' + esc(t.name) + '</span><small class="muted own" dir="ltr">' + k + ' / ' + t.words.length + '</small></summary>' + bar(k, t.words.length, k + ' / ' + t.words.length) + '<div class="wd" data-in></div></details>'; }).join('');
   }
   function bank() {
     if (!group) { const t = B.set(D.topic); group = t ? t.group : /^(acad|idioms)$/.test(D.topic) ? D.topic : 'common'; level = t && t.group === 'common' ? t.level : B.LEVELS[D.topic.toUpperCase()] ? D.topic.toUpperCase() : 'B1'; }
-    return '<div class="card wd"><details data-d="bank"' + (opened.bank ? ' open' : '') + '><summary>Word bank</summary><div class="wd"><input type="search" id="wdFind" class="own" dir="auto" autocomplete="off" autocapitalize="none" aria-label="Find a word" placeholder="' + (document.documentElement.lang === 'ckb' ? 'وشەیەک بدۆزەرەوە' : 'Find a word') + '" value="' + esc(find) + '"><div class="wd" id="wdBank">' + inBank() + '</div>' + (V.any ? '<p><a href="audio/credits.html" target="_blank" rel="noopener">About the voices</a></p>' : '') + '</div></details></div>';
+    return '<div class="card wd"><details data-d="bank"' + (opened.bank ? ' open' : '') + '><summary>Word bank</summary><div class="wd"><div class="wd" id="wdBank">' + inBank() + '</div>' + (V.any ? '<p><a href="audio/credits.html" target="_blank" rel="noopener">About the voices</a></p>' : '') + '</div></details></div>';
   }
   const fill = (d) => { const e = d.querySelector('[data-in]'), t = B.set(d.dataset.t); if (e && !e.innerHTML) { e.innerHTML = (t.id === D.topic ? '' : '<button type="button" class="btn ghost" data-lt="' + t.id + '">Learn this topic first</button>') + t.words.map(rowOf).join(''); const b = e.querySelector('[data-lt]'); if (b) b.onclick = () => { b.remove(); choose({ topic: t.id }); }; } };
   function bankOn() {
     const z = $('wdBank'); if (!z) return; const again = (q) => { z.innerHTML = inBank(); bankOn(); const b = q && z.querySelector(q); if (b) b.focus({ preventScroll: true }); };
     z.querySelectorAll('[data-bg]').forEach((b) => { b.onclick = () => { group = b.dataset.bg; again('[data-bg=' + group + ']'); }; }); z.querySelectorAll('[data-bl]').forEach((b) => { b.onclick = () => { level = b.dataset.bl; again('[data-bl=' + level + ']'); }; });
-    z.querySelectorAll('details').forEach((d) => { if (d.open) fill(d); d.addEventListener('toggle', () => { opened[d.dataset.t] = d.open; if (d.open) fill(d); }); }); $('wdFind').oninput = () => { find = $('wdFind').value; again(); };
+    z.querySelectorAll('details').forEach((d) => { if (d.open) fill(d); d.addEventListener('toggle', () => { opened[d.dataset.t] = d.open; if (d.open) fill(d); }); });
   }
   function list(loading, err) {
     const wait = queue().length;
     $('cwWords').innerHTML = '<h2>Daily words</h2>' + (err ? '<div class="card"><p class="err" role="alert">' + err + '</p></div>' : loading || !D ? '<p class="muted" role="status">Loading…</p>' : (D.bank ? today() : '')) +
-      (D && !err ? '<div class="card wd"><h3 style="font-size:1.15rem">Dictionary</h3>' + X.box() + '</div>' + (D.sets.length ? '<h3 class="stu-lab">From your teacher</h3>' + lists() : '') + (D.bank ? plan() + bank() : '') : '') +
+      (D && !err ? '<div class="card wd"><h3 style="font-size:1.15rem">Dictionary</h3>' + X.box({ attr: 'id="wdFind"', value: find }) + '<div class="wd bks" id="wdHits"></div></div>' + (D.sets.length ? '<h3 class="stu-lab">From your teacher</h3>' + lists() : '') + (D.bank ? plan() + bank() : '') : '') +
       (wait ? '<p class="muted" role="status">Saved on this phone. It will be sent when the connection is back.</p>' : '');
+    const look = () => { $('wdHits').innerHTML = hits(); $('wdFind').form.dataset.hits = $('wdHits').querySelector('.bk') ? '1' : ''; }; if ($('wdFind')) { look(); $('wdFind').oninput = () => { find = $('wdFind').value; look(); }; }
     const all = (q, f) => $('cwWords').querySelectorAll(q).forEach(f), on = (id, f) => { if ($(id)) $(id).onclick = f; };
     all('[data-w]', (b) => { b.onclick = () => start(D.sets[+b.dataset.w]); }); on('wdGo', () => start(D.bank)); on('wdMore', () => { extra = more() + D.goal; extraDay = dayKey(Date.now()); start(D.bank); });
     all('[data-d],[data-t2]', (d) => { d.addEventListener('toggle', () => { opened[d.dataset.d || 'w' + d.dataset.t2] = d.open; }); }); bankOn();
@@ -147,10 +152,10 @@
   const pairs = (w) => { if (!w.k || !w.c || w.k === 'idiom') return ''; const l = w.c.split(',').map((x) => cut(x.trim(), w.w)).filter(Boolean); return l.length > 1 ? l.join(' · ') : ''; };
   const spoken = (w) => V.has(w.w, w.k ? w.i : 0);
   /** After 0 to 5 good answers: which questions suit this word? One of them is taken, so practice does not always look the same. */
-  const PLAN = { word: [['mean', 'pick'], ['gap', 'order'], ['hear'], ['free', 'order'], ['pair', 'hear'], ['free']], idiom: [['mean', 'pick'], ['fit'], ['gap'], ['order', 'gap'], ['fit', 'full'], ['full']] };
+  const PLAN = { word: [['mean', 'pick'], ['gap', 'order'], ['hear', 'free'], ['pair', 'free'], ['pair', 'hear', 'bare'], ['bare']], idiom: [['mean', 'pick'], ['fit'], ['gap'], ['order', 'gap'], ['fit', 'full'], ['full']] };
   function kind(t) {
     const w = t.w, idiom = w.k === 'idiom', st = now.s.state[w.i], can = { order: () => parts4(w), hear: () => spoken(w) && !now.quiet, pair: () => pairs(w), fit: () => w.s, mean: () => w.m }, l = t.type ? [t.type] : PLAN[idiom ? 'idiom' : 'word'][st ? st.b : 0].filter((k) => !can[k] || can[k]());
-    return l.length ? l[(w.i + now.salt) % l.length] : !idiom && pairs(w) ? 'pair' : 'gap';      // “pair” takes the place of listening
+    return l.length ? l[(w.i + now.salt) % l.length] : 'gap';
   }
   /** Other words that are clearly wrong here. */
   const wrongs = (w, far) => mix(now.s.words.filter((x) => x.i !== w.i && (!w.k || (like(x, w) && !near(x, w) && (!far || x.t !== w.t))) && plain(x.w) !== plain(w.w) && plain(x.m) !== plain(w.m))).slice(0, 3);
@@ -184,18 +189,19 @@
       '<div class="opts">' + l.map((x, i) => '<button type="button" class="btn ghost" data-o="' + i + '"><span class="own" dir="auto">' + esc(q === 'mean' ? x.m : x.w) + '</span></button>').join('') + '</div>');
     $('cwWords').querySelectorAll('[data-o]').forEach((b) => { b.onclick = () => { $('cwWords').querySelectorAll('[data-o]').forEach((e) => { e.disabled = true; if (l[+e.dataset.o] === w) e.classList.add('yes'); }); const good = l[+b.dataset.o] === w; if (!good) b.classList.add('no'); mark(t, good); }; });
   }
-  /** The student writes the word: in a sentence, after listening, with other words, or without any help. */
+  /** The student writes the word: in a sentence, after listening, with other words, or from the meaning alone (“bare”). */
   function typing(t, q) {
-    const w = t.w, idiom = w.k === 'idiom', k = idiom && q !== 'full' ? key(w) : null, want = k ? k.word : w.w, help = q !== 'free', hear = q === 'hear', g = k ? '<p class="ask own" dir="ltr">' + esc(k.line) + '</p>' : gap(w);
+    const w = t.w, idiom = w.k === 'idiom', k = idiom && q !== 'full' ? key(w) : null, want = k ? k.word : w.w, help = !/^(free|bare)$/.test(q), hear = q === 'hear', g = k ? '<p class="ask own" dir="ltr">' + esc(k.line) + '</p>' : q === 'bare' ? '' : gap(w);
     const top = hear ? say('Listen and type the word') + '<div class="wh hearw">' + V.btn(w.w, w.k ? w.i : 0, 'Listen') + '<button type="button" class="btn ghost sm" id="wdSlow">Play slowly</button></div>' + meaning(w, true)
-      : q === 'pair' ? say('Which word goes with these?') + '<p class="ask own" dir="ltr">' + esc(pairs(w)) + '</p>' + kindOf(w) : say(k ? 'Finish the idiom' : idiom ? 'Type the idiom' : g ? 'Type the missing word' : 'Type the word') + (k ? g + meaning(w, true) : g && !idiom ? g + meaning(w, true) : meaning(w));
-    page(top + '<div id="wdHint">' + (help && !hear ? hint(want) : '') + '</div><form class="wd" id="wdForm"><input type="text" id="wdIn" class="own" dir="auto" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="100" aria-label="Type the word"><div class="err" role="alert" id="wdNear"></div><button class="btn">Check</button>' + (q === 'free' ? '<button type="button" class="btn ghost" id="wdHelp">Show the first letters</button>' : hear ? '<button type="button" class="btn ghost" id="wdQuiet">I cannot listen now</button>' : '') + '</form>');
+      : q === 'pair' ? say('Which word goes with these?') + '<p class="ask own" dir="ltr">' + esc(pairs(w)) + '</p>' + kindOf(w) : say(k ? 'Finish the idiom' : idiom ? 'Type the idiom' : g ? 'Type the missing word' : 'Type the word') + (k ? g + meaning(w, true) : g && !idiom ? g + meaning(w, true) : meaning(w) + (q === 'bare' ? kindOf(w) : ''));
+    page(top + '<div id="wdHint">' + (help && !hear ? hint(want) : '') + '</div><form class="wd" id="wdForm"><input type="text" id="wdIn" class="own" dir="auto" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="100" aria-label="Type the word"><div class="err" role="alert" id="wdNear"></div><button class="btn">Check</button>' + (q === 'free' || q === 'bare' ? '<button type="button" class="btn ghost" id="wdHelp">Show the first letters</button>' : hear ? '<button type="button" class="btn ghost" id="wdQuiet">I cannot listen now</button>' : '') + '</form>');
     if ($('wdHelp')) $('wdHelp').onclick = () => { $('wdHint').innerHTML = hint(want); $('wdHelp').remove(); $('wdIn').focus({ preventScroll: true }); };
     if (hear) { const b = $('cwWords').querySelector('.hearw .say'), go = (r) => V.say(w.w, w.k ? w.i : 0, b, r); $('wdSlow').onclick = () => { go(0.7); $('wdIn').focus({ preventScroll: true }); }; $('wdQuiet').onclick = () => { now.quiet = true; typing(t, (t.now = 'free')); const c = $('cwWords').querySelector('.card'); c.dataset.q = 'free'; c.dataset.i = w.i; }; go(); }
     $('wdForm').onsubmit = (e) => {
       e.preventDefault(); const v = $('wdIn').value; if (!v.trim()) { $('wdIn').focus(); return; }
       let r = judge(v, want, idiom); if (k && r !== 'yes' && loose(v) === loose(w.w)) r = 'yes';
       if (r === 'near' && !t.tried) { t.tried = true; $('wdNear').textContent = 'Almost right. Check the spelling and try once more.'; $('wdIn').focus(); return; }      // one small slip is not “I don’t know this word”
+      const o = q === 'bare' && r === 'no' && !t.tried && w.k && B.get(B.find(plain(v))); if (o && o.i !== w.i && near(o, w)) { t.tried = true; $('wdHint').innerHTML = hint(want); if ($('wdHelp')) $('wdHelp').remove(); $('wdNear').textContent = 'That word is close, but we want another one. Look at the first letters.'; $('wdIn').value = ''; $('wdIn').focus(); return; }
       mark(t, r === 'yes');
     }; $('wdIn').focus({ preventScroll: true });
   }

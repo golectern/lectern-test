@@ -6,7 +6,7 @@ button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer}
 h1,h2,h3,p{margin:0}h1,h2{font-family:var(--serif);font-weight:700;line-height:1.2}h1{font-size:1.5rem}h2{font-size:1.2rem}
 svg.i{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 :focus-visible{outline:3px solid #E79A4B;outline-offset:2px}main:focus{outline:0}
-.skip{position:fixed;left:-999px;top:8px;background:#fff;padding:10px;z-index:99}.skip:focus{left:8px}
+.skip{position:fixed;left:-999px;top:8px;background:#fff;color:#1d4ed8;padding:10px;z-index:99}.skip:focus{left:8px}
 .muted{color:var(--soft)}.small{font-size:.875rem}.num{font-variant-numeric:tabular-nums}
 .rail{position:fixed;inset:0 auto 0 0;width:244px;background:var(--card);border-right:1px solid var(--line);padding:18px 14px;display:flex;flex-direction:column;gap:4px;overflow:auto;z-index:30}
 .logo{display:flex;align-items:center;gap:10px;font:700 1.3rem var(--serif);padding:2px 8px 16px}.logo img{width:36px;height:36px}
