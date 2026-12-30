@@ -2,10 +2,10 @@
  *  Students only ever add rows, so a whole class can send at the same moment without waiting for one another. */
 
 const CLASS_SHEETS = {
-  Notices:     ['ID', 'Kind', 'Course', 'Group', 'SID', 'Title', 'Text', 'Link', 'At', 'Until', 'Vanish', 'Replies'],
+  Notices:     ['ID', 'Kind', 'Course', 'Group', 'SID', 'Title', 'Text', 'Link', 'At', 'Until', 'Vanish', 'Replies', 'ShowAt'],
   NoticeReads: ['ID', 'SID', 'At'],
   NoticeTalk:  ['ID', 'SID', 'At', 'Kind', 'By', 'Text', 'CID'],
-  Tasks:       ['ID', 'Course', 'Group', 'Title', 'Details', 'Link', 'DueAt', 'OutOf', 'Open', 'Late', 'Files', 'At', 'Rubric'],
+  Tasks:       ['ID', 'Course', 'Group', 'Title', 'Details', 'Link', 'DueAt', 'OutOf', 'Open', 'Late', 'Files', 'At', 'Rubric', 'ShowAt'],
   TaskWork:    ['ID', 'SID', 'At', 'Text', 'Link', 'Files', 'Late'],
   TaskMarks:   ['ID', 'SID', 'Mark', 'Comment', 'Returned', 'At', 'Parts'],
   CheckIns:    ['ID', 'SID', 'At', 'Device'],
@@ -56,6 +56,31 @@ function group_(g) { return str_(g).toUpperCase().replace(/\s+/g, '') || 'ALL'; 
 function same_(a, b) { return str_(a).toUpperCase() === str_(b).toUpperCase(); }
 /** Phones ask only for this stamp, and load the rest when it has changed. */
 function stamp_() { PropertiesService.getScriptProperties().setProperty('cw:stamp', String(Date.now())); }
+/** The stamp also changes by itself at the moment when something planned appears. */
+function stampNow_() {
+  const p = PropertiesService.getScriptProperties(), now = Date.now();
+  return String(plans_().reduce(function (m, t) { return t <= now ? Math.max(m, t) : m; }, Number(p.getProperty('cw:stamp')) || 0));
+}
+
+// ── Plan for later: ShowAt is the moment when students see an announcement, a message or an assignment ──
+function plans_() { return parse_(PropertiesService.getScriptProperties().getProperty('cw:plan'), []); }
+function waiting_(r) { const t = time_(r.ShowAt); return t !== null && t > Date.now(); }
+/** Asked by the page before it plans anything, so that an older script never publishes a planned post at once. */
+function teacherPlanReady(token) { teacherAuth_(token); return { ok: true }; }
+/** Returns the time as a number, or '' for now. */
+function showAt_(v, end, what) {
+  const t = Number(v) || 0; if (t <= Date.now()) return '';
+  if (t > Date.now() + 366 * 864e5) throw new Error('Choose a day within the next year.');
+  if (end && Number(end) <= t) throw new Error(what);
+  return t;
+}
+/** Call inside a lock. Remembers the moment; one that is no longer needed does no harm. */
+function plan_(t) {
+  if (!t) return;
+  const l = plans_().filter(function (x) { return x > Date.now() - 864e5 && x !== t; }).concat(t).sort(function (a, b) { return a - b; });
+  if (l.length > 400) throw new Error('Too many things are planned. Wait until some of them have appeared.');
+  PropertiesService.getScriptProperties().setProperty('cw:plan', JSON.stringify(l));
+}
 /** A notification to the phones of these students. If it fails, the work itself is already saved. */
 function tell_(course, group, text) {
   if (typeof pushTo_ !== 'function') return;
@@ -88,7 +113,7 @@ function teacherNotices(token, course) {
     return { id: id, one: one, course: str_(n.Course), group: str_(n.Group), sid: str_(n.SID), name: one ? names[courseOf_(n) + '|' + str_(n.SID).toUpperCase()] || str_(n.SID) : '',
       title: plain_(n.Title), text: plain_(n.Text), link: str_(n.Link), at: time_(n.At), until: time_(n.Until), vanish: str_(n.Vanish),
       total: one ? 1 : to.length, read: one ? (got[str_(n.SID).toUpperCase()] ? 1 : 0) : to.filter(function (p) { return got[p.sid.toUpperCase()]; }).length,
-      readAt: one ? got[str_(n.SID).toUpperCase()] || null : null, replies: str_(n.Replies), talk: (talk[id] || []).length,
+      readAt: one ? got[str_(n.SID).toUpperCase()] || null : null, replies: str_(n.Replies), show: waiting_(n) ? time_(n.ShowAt) : null, talk: (talk[id] || []).length,
       said: (talk[id] || []).filter(function (r) { return str_(r.By) === 'student'; }).map(function (r) { return time_(r.At); }).slice(-300) };
   }).sort(function (a, b) { return b.at - a.at; });
 }
@@ -105,15 +130,15 @@ function teacherSendNotice(token, x) {
   if (!text) throw new Error('Write the message first.');
   if (!course) throw new Error('Choose a course first.');
   if (sids && !sids.length) throw new Error('Choose at least one student.');
-  const until = Number(x.until) || '', base = { Course: course, Title: title, Text: text, Link: link_(x.link), At: Date.now(), Until: until, Vanish: /^(read|day)$/.test(x.vanish) ? x.vanish : '', Replies: replies_(x.replies, !!sids) };
+  const until = Number(x.until) || '', show = showAt_(x.show, until, 'The removal date must be after the day students see it.'), base = { Course: course, Title: title, Text: text, Link: link_(x.link), At: show || Date.now(), ShowAt: show, Until: until, Vanish: /^(read|day)$/.test(x.vanish) ? x.vanish : '', Replies: replies_(x.replies, !!sids) };
   return withLock_(function () {
     ['NoticeReads', 'NoticeTalk', 'Notices'].forEach(function (n) { tb_(n, true); });
     if (sids) {
       const known = people_(course, 'ALL');
       sids.forEach(function (sid) { if (known.some(function (p) { return same_(p.sid, sid); })) add_('Notices', Object.assign({}, base, { ID: id_(), Kind: 'one', Group: 'ALL', SID: str_(sid) })); });
     } else add_('Notices', Object.assign({}, base, { ID: id_(), Kind: 'all', Group: group_(x.group) }));
-    stamp_();
-    return { ok: true };
+    plan_(show); stamp_();
+    return { ok: true, planned: !!show };
   });
 }
 function teacherEditNotice(token, id, x) {
@@ -124,7 +149,12 @@ function teacherEditNotice(token, id, x) {
     const T = tb_('Notices', true), n = T.rows.find(function (r) { return str_(r.ID) === str_(id); }); if (!n) throw new Error('This message was deleted.');
     if (x.replies !== undefined && x.replies !== null) n.Replies = replies_(x.replies, str_(n.Kind) === 'one');
     n.Text = text; n.Title = long_(x.title, 120); n.Link = link_(x.link); n.Until = Number(x.until) || ''; n.Vanish = /^(read|day)$/.test(x.vanish) ? x.vanish : '';
-    writeRow_(T, n); stamp_(); return { ok: true };
+    const was = waiting_(n);                                        // only a message that nobody has seen yet can get another time
+    if (was) {
+      n.ShowAt = showAt_(x.show === undefined ? time_(n.ShowAt) : x.show, n.Until, 'The removal date must be after the day students see it.');
+      n.At = n.ShowAt || Date.now(); plan_(n.ShowAt);
+    }
+    writeRow_(T, n); stamp_(); return { ok: true, shown: was && !n.ShowAt };
   });
 }
 function teacherDeleteNotice(token, id) {
@@ -153,7 +183,7 @@ function noticesFor_(auth, places) {
   const mine = seen_(auth.sid), now = Date.now();
   return tb_('Notices').rows.map(function (n) {
     const p = placeFor_(places, n), one = str_(n.Kind) === 'one', x = mine[str_(n.ID)] || { first: 0, last: 0, answer: 0 }, until = time_(n.Until), v = str_(n.Vanish);
-    if (!p || (one && !same_(n.SID, auth.sid)) || (until && now > until) || gone_(n, x, 0)) return null;
+    if (!p || (one && !same_(n.SID, auth.sid)) || (until && now > until) || waiting_(n) || gone_(n, x, 0)) return null;
     const closed = one || !!v, answered = !!x.last && x.answer > x.last;
     return { id: str_(n.ID), one: one, course: str_(n.Course) === '*' ? '' : p.name, title: (closed && !x.last) || (v && answered) ? '' : plain_(n.Title), text: closed ? '' : plain_(n.Text), link: closed ? '' : str_(n.Link), at: answered ? x.answer : time_(n.At), read: !!x.last && !answered, answered: answered, vanish: v, replies: str_(n.Replies) };
   }).filter(Boolean).sort(function (a, b) { return b.at - a.at; }).slice(0, 40);
@@ -161,7 +191,7 @@ function noticesFor_(auth, places) {
 /** The message, if this student may see it. */
 function myNotice_(auth, id) {
   const n = tb_('Notices').rows.find(function (r) { return str_(r.ID) === str_(id); });
-  if (!n || !placeFor_(places_(auth), n) || (str_(n.Kind) === 'one' && !same_(n.SID, auth.sid)) || (time_(n.Until) && Date.now() > time_(n.Until))) throw new Error('This message is no longer available.');
+  if (!n || waiting_(n) || !placeFor_(places_(auth), n) || (str_(n.Kind) === 'one' && !same_(n.SID, auth.sid)) || (time_(n.Until) && Date.now() > time_(n.Until))) throw new Error('This message is no longer available.');
   return n;
 }
 function studentOpenNotice(token, id) {
@@ -229,7 +259,7 @@ function teacherDeleteTalk(token, cid) {
 // ── Assignments ──
 function task_(id) { const t = tb_('Tasks').rows.find(function (r) { return str_(r.ID) === str_(id); }); if (!t) throw new Error('This assignment was deleted.'); return t; }
 function taskOut_(t) {
-  return { id: str_(t.ID), course: courseOf_(t), group: str_(t.Group), title: plain_(t.Title), details: plain_(t.Details), link: str_(t.Link), due: time_(t.DueAt), outOf: num_(t.OutOf, null), open: bool_(t.Open), late: bool_(t.Late), files: bool_(t.Files), at: time_(t.At), rubric: parse_(t.Rubric, []) };
+  return { id: str_(t.ID), course: courseOf_(t), group: str_(t.Group), title: plain_(t.Title), details: plain_(t.Details), link: str_(t.Link), due: time_(t.DueAt), outOf: num_(t.OutOf, null), open: bool_(t.Open), late: bool_(t.Late), files: bool_(t.Files), at: time_(t.At), show: waiting_(t) ? time_(t.ShowAt) : null, rubric: parse_(t.Rubric, []) };
 }
 /** The newest submission of each student. */
 function works_(id) { const o = {}; tb_('TaskWork').rows.forEach(function (w) { if (str_(w.ID) === str_(id)) { const k = str_(w.SID).toUpperCase(); if (!o[k] || time_(w.At) >= time_(o[k].At)) o[k] = w; } }); return o; }
@@ -264,6 +294,7 @@ function teacherSaveTask(token, x) {
     ['TaskWork', 'TaskMarks'].forEach(function (s) { tb_(s, true); });
     const T = tb_('Tasks', true), old = x.id && T.rows.find(function (r) { return str_(r.ID) === str_(x.id); });
     if (x.id && !old) throw new Error('This assignment was deleted.');
+    if (x.show !== undefined || !old) { v.ShowAt = v.Open ? showAt_(x.show, v.DueAt, '"Send before" must be after the day students see it.') : ''; plan_(v.ShowAt); }
     if (old) writeRow_(T, Object.assign(old, v)); else { v.ID = id_(); v.Course = course; v.At = Date.now(); add_('Tasks', v); }
     stamp_(); return { id: old ? str_(old.ID) : v.ID };
   });
@@ -320,7 +351,7 @@ function teacherSaveComments(token, list) {
 /** For the list of students who may need help: missing work and approved quiz marks. Attendance is added on the teacher's page. */
 function teacherCare(token, course) {
   teacherAuth_(token);
-  const now = Date.now(), tasks = tb_('Tasks').rows.filter(function (t) { return same_(t.Course, course) && bool_(t.Open) && time_(t.DueAt) && time_(t.DueAt) < now; }), sent = {};
+  const now = Date.now(), tasks = tb_('Tasks').rows.filter(function (t) { return same_(t.Course, course) && bool_(t.Open) && !waiting_(t) && time_(t.DueAt) && time_(t.DueAt) < now; }), sent = {};
   tb_('TaskWork').rows.forEach(function (w) { sent[str_(w.ID) + '|' + str_(w.SID).toUpperCase()] = true; });
   const g = gradebook_(course);
   return g.students.map(function (s) {
@@ -332,6 +363,7 @@ function teacherCare(token, course) {
 /** A private reminder to everyone who has not sent this assignment. */
 function teacherRemindTask(token, id) {
   teacherAuth_(token);
+  if (waiting_(task_(id))) throw new Error('Students cannot see this assignment yet.');
   const t = taskOut_(task_(id)), w = works_(id), late = people_(t.course, t.group).filter(function (p) { return !w[p.sid.toUpperCase()]; });
   if (!late.length) return { count: 0 };
   teacherSendNotice(token, { course: t.course, sids: late.map(function (p) { return p.sid; }), title: 'Reminder', text: 'You have not sent this assignment yet: ' + t.title, until: Date.now() + 14 * 864e5 });
@@ -354,7 +386,7 @@ function teacherTaskFile(token, id, sid, fid) {
 /** The newest row of this student for each assignment. The sheet is read once, not once for every assignment. */
 function mine_(sheet, sid) { const o = {}; tb_(sheet).rows.forEach(function (r) { if (!same_(r.SID, sid)) return; const k = str_(r.ID); if (!o[k] || time_(r.At) >= time_(o[k].At)) o[k] = r; }); return o; }
 function tasksFor_(auth, places) {
-  const list = tb_('Tasks').rows.filter(function (t) { return bool_(t.Open) && placeFor_(places, t); }), works = list.length ? mine_('TaskWork', auth.sid) : {}, marks = list.length ? mine_('TaskMarks', auth.sid) : {};
+  const list = tb_('Tasks').rows.filter(function (t) { return bool_(t.Open) && !waiting_(t) && placeFor_(places, t); }), works = list.length ? mine_('TaskWork', auth.sid) : {}, marks = list.length ? mine_('TaskMarks', auth.sid) : {};
   return list.map(function (t) {
     const o = taskOut_(t), w = works[o.id], m = marks[o.id], back = !!(m && bool_(m.Returned));
     return { id: o.id, course: placeFor_(places, t).name, title: o.title, details: o.details, link: o.link, due: o.due, outOf: o.outOf, late: o.late, files: o.files, rubric: o.rubric, parts: back ? partsOf_(m, o.rubric) : null, work: workOut_(w),
@@ -364,7 +396,7 @@ function tasksFor_(auth, places) {
 /** An assignment this student may still send. */
 function openTask_(auth, id) {
   const t = task_(id), o = taskOut_(t), m = marks_(id)[auth.sid.toUpperCase()];
-  if (!o.open || !placeFor_(places_(auth), t)) throw new Error('This assignment is not open for you.');
+  if (!o.open || o.show || !placeFor_(places_(auth), t)) throw new Error('This assignment is not open for you.');
   if (m && bool_(m.Returned)) throw new Error('Your teacher has already returned this work.');
   if (o.due && Date.now() > o.due + 60000 && !o.late) throw new Error('The time for this assignment is over.');
   return o;
@@ -699,9 +731,9 @@ function teacherSetLive(token, x) {
 function liveFor_(places) { const l = live_(), p = l && placeFor_(places, { Course: l.course, Group: 'ALL' }); return p ? { code: l.code, course: l.course === '*' ? '' : p.name, left: l.until - Date.now() } : null; }
 
 // ── The student's home page ──
-function studentPing(token) { studentAuth_(token); return PropertiesService.getScriptProperties().getProperty('cw:stamp') || '0'; }
+function studentPing(token) { studentAuth_(token); return stampNow_(); }
 function studentClass(token) {
   const auth = studentAuth_(token), places = places_(auth), p = PropertiesService.getScriptProperties();
-  return { stamp: p.getProperty('cw:stamp') || '0', courses: places.map(function (x) { return { id: x.course, name: x.name }; }), notices: noticesFor_(auth, places), tasks: tasksFor_(auth, places), checkin: checkinFor_(auth, places), live: liveFor_(places), exits: exitsFor_(auth, places), words: wordsFor_(places),
+  return { stamp: stampNow_(), courses: places.map(function (x) { return { id: x.course, name: x.name }; }), notices: noticesFor_(auth, places), tasks: tasksFor_(auth, places), checkin: checkinFor_(auth, places), live: liveFor_(places), exits: exitsFor_(auth, places), words: wordsFor_(places),
     attendance: places.map(function (x) { const a = parse_(p.getProperty('cw:att:' + x.course), {})[auth.sid.toUpperCase()]; return a ? { course: x.name, v: a } : null; }).filter(Boolean) };
 }
